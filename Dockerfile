@@ -1,4 +1,9 @@
-FROM node:24.21.0-bookworm-slim AS base
+ARG APP_BASE_IMAGE=ghcr.io/haxorsebb/n8n-appliance-app-base:debian13
+
+# Build and runtime are both Debian 13 (Trixie). Keep Node 24.21.0 fixed
+# while qualifying the same userspace generation as the hardened runtime.
+FROM node:24.21.0-trixie-slim AS base
+RUN . /etc/os-release && test "$VERSION_ID" = "13"
 
 ARG SKIP_SSL_VERIFY=
 
@@ -144,8 +149,42 @@ RUN node -e "\
   process.stdout.write(JSON.stringify(names));\
 " > packages/server/api/dist/src/migration-manifest.json
 
-### STAGE 2: Run ###
-FROM base AS run
+### STAGE 2: Appliance runtime (Debian 13 with PAM/NSS/SSSD clients) ###
+# Node/Bun/isolated-vm are built on Debian 13 with the same Node 24.21.0
+# release used by the hardened Debian 13 application runtime.
+# Release qualification pins the app-base by digest; local POC uses the tagged image.
+FROM ${APP_BASE_IMAGE} AS run
+RUN . /etc/os-release && test "$VERSION_ID" = "13"
+
+# Node 24, Bun and native addons are built on Debian 13 and run on Debian 13.
+# Node and Bun are required at runtime. Code-step compilation also spawns
+# the esbuild CLI; copy its installed executable, not the entire global npm tree.
+# Keep npm, TypeScript, node-gyp, Corepack and Node headers in the build stage.
+# Retain the exact isolated-vm binary compiled against the Node build stage.
+COPY --from=base /usr/local/bin/node /usr/local/bin/node
+COPY --from=base /usr/local/bin/bun /usr/local/bin/bun
+COPY --from=base /usr/local/lib/node_modules/esbuild/bin/esbuild /usr/local/bin/esbuild
+COPY --from=base /usr/src/node_modules/ /usr/src/node_modules/
+RUN test "$(esbuild --version)" = "0.25.0"
+ENV LANG=C.UTF-8 LC_ALL=C.UTF-8 REDISMS_DISABLE_POSTINSTALL=1
+# The appliance base already supplies libpam-sss and libnss-sss.
+# The worker's tree-kill dependency invokes 'ps' to enumerate subprocesses.
+# Built-in PDF-to-image actions require pdftoppm (poppler-utils); multilingual
+# PDF handling uses poppler-data. Kernel-enforced strict sandbox egress needs
+# iptables and ip6tables. Keep build-time compilers out of the final image.
+# The DHI base currently ships libtinfo6 at +dhi4, which dpkg sorts above
+# +deb13u0+dhi5. Pin the matching DHI ncurses packages and allow the
+# version-order downgrade so procps can be installed without mixing ABIs.
+RUN apt-get update && apt-get install -y --allow-downgrades --no-install-recommends \
+        libtinfo6=6.5+20250216-2+deb13u0+dhi5 \
+        libncursesw6=6.5+20250216-2+deb13u0+dhi5 \
+        pamtester tini procps poppler-utils poppler-data iptables \
+    && command -v ps \
+    && command -v pdftoppm \
+    && command -v iptables \
+    && command -v ip6tables \
+    && printf '%s\n' 'auth required pam_sss.so' 'account required pam_sss.so' > /etc/pam.d/qadam \
+    && rm -rf /var/lib/apt/lists/* /var/cache/apt/*
 
 ARG QADAM_FLAVOUR=fat
 # Anything other than `fat`/`slim` would otherwise silently skip the slim-prune check below (its
