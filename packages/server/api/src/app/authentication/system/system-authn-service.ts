@@ -14,6 +14,7 @@ import { authenticationUtils } from '../authentication-utils'
 import { userFederatedIdentityService } from '../federated-identity/user-federated-identity-service'
 import { verifiedIdentityService } from '../verified-identity-service'
 import { platformService } from '../../platform/platform.service'
+import { systemGroupLookup } from './system-group-lookup'
 import { systemGroupService } from './system-group-service'
 
 const execFileAsync = promisify(execFile)
@@ -41,7 +42,8 @@ export const systemAuthnService = (log: FastifyBaseLogger) => ({
         const isOwner = account.username === ownerUsername
         // Marker group discovery is authoritative for all non-owner eligibility.
         // A missing/broken marker must never grant access or revoke existing grants.
-        if (!isOwner && (marked === null || !marked.some(group => groups.includes(group.name)))) {
+        const memberships = systemGroupLookup.matching({ marked: marked ?? [], gids: groups })
+        if (!isOwner && memberships.length === 0) {
             throw invalidCredentials()
         }
 
@@ -70,7 +72,7 @@ export const systemAuthnService = (log: FastifyBaseLogger) => ({
                 email,
                 firstName: account.displayName,
                 lastName: '',
-                groups,
+                groups: memberships.map(group => group.name),
             },
             jitProvisioning: !isOwner,
             linkExistingByEmail: false,
