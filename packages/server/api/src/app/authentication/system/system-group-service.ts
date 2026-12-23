@@ -1,5 +1,3 @@
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
 import {
     DefaultProjectRole, PlatformId, PlatformRole,
     ProjectMemberManagedBy, ProjectType, UserId,
@@ -11,32 +9,13 @@ import { platformService } from '../../platform/platform.service'
 import { projectRepo } from '../../project/project-repo'
 import { projectService } from '../../project/project-service'
 import { managedGroupGrantService } from '../managed-group-grant-service'
-
-const execFileAsync = promisify(execFile)
-
-// GIDs are stable through group renames; names become Qadam's initial TEAM
-// display names, but administrators own display names from that point onward.
-export type MarkedGroup = { gid: number, name: string }
-const externalIdFor = (group: MarkedGroup): string => `system-group:gid:${group.gid}`
+import { MarkedGroup, systemGroupLookup } from './system-group-lookup'
 
 export const systemGroupService = (log: FastifyBaseLogger) => ({
     async listMarkedGroups(): Promise<MarkedGroup[] | null> {
         const marker = process.env.AP_SYSTEM_AUTH_GROUP_MARKER ?? 'qadam-group-marker'
         try {
-            const [ids, names] = await Promise.all([
-                execFileAsync('id', ['-G', marker]),
-                execFileAsync('id', ['-nG', marker]),
-            ])
-            const gids = ids.stdout.trim().split(/\s+/)
-            const groupNames = names.stdout.trim().split(/\s+/)
-            if (gids.length !== groupNames.length) return null
-            const result: MarkedGroup[] = []
-            for (let i = 0; i < gids.length; i++) {
-                const gid = Number(gids[i])
-                if (!Number.isSafeInteger(gid) || gid < 0) return null
-                if (groupNames[i] !== marker) result.push({ gid, name: groupNames[i] })
-            }
-            return result
+            return await systemGroupLookup.markedGroups(marker)
         }
         catch (error) {
             log.error({ err: error, marker }, 'Cannot resolve SYSTEM marker group memberships')
@@ -44,10 +23,9 @@ export const systemGroupService = (log: FastifyBaseLogger) => ({
         }
     },
 
-    async listUserGroups(username: string): Promise<string[] | null> {
+    async listUserGroups(username: string): Promise<ReadonlySet<number> | null> {
         try {
-            const { stdout } = await execFileAsync('id', ['-nG', username])
-            return stdout.trim().split(/\s+/).filter(Boolean)
+            return await systemGroupLookup.userGids(username)
         }
         catch {
             return null
@@ -57,16 +35,15 @@ export const systemGroupService = (log: FastifyBaseLogger) => ({
     // This is the SYSTEM provider's group policy. The actual Qadam role and
     // membership writes are shared with LDAP by managedGroupGrantService.
     async reconcileUser({ platformId, userId, groups, marked, projects }: ReconcileUserParams): Promise<void> {
-        const membership = new Set(groups)
+        const memberships = systemGroupLookup.matching({ marked, gids: groups })
         const mappedProjects = projects ?? await this.ensureMarkedTeamProjects({ platformId, marked })
         const projectRoles = new Map<string, DefaultProjectRole>()
-        for (const group of marked) {
-            if (!membership.has(group.name)) continue
+        for (const group of memberships) {
             const project = mappedProjects.get(group.gid)
             if (project) projectRoles.set(project, DefaultProjectRole.VIEWER)
         }
         const adminGroup = process.env.AP_SYSTEM_AUTH_ADMIN_GROUP ?? 'qadam-admins'
-        const platformRole = marked.some(group => group.name === adminGroup && membership.has(group.name))
+        const platformRole = memberships.some(group => group.name === adminGroup)
             ? PlatformRole.ADMIN : null
         await managedGroupGrantService(log).apply({
             platformId, userId, managedBy: ProjectMemberManagedBy.SYSTEM, platformRole, projectRoles,
@@ -124,5 +101,8 @@ export const systemGroupService = (log: FastifyBaseLogger) => ({
     },
 })
 
+// GIDs remain stable when a Unix group or a TEAM display name changes.
+const externalIdFor = (group: MarkedGroup): string => `system-group:gid:${group.gid}`
+
 type EnsureParams = { platformId: PlatformId, marked: MarkedGroup[] }
-type ReconcileUserParams = EnsureParams & { userId: UserId, groups: string[], projects?: Map<number, string> }
+type ReconcileUserParams = EnsureParams & { userId: UserId, groups: ReadonlySet<number>, projects?: Map<number, string> }
