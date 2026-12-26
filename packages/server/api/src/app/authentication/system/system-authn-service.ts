@@ -10,10 +10,10 @@ import {
     UserStatus,
 } from '@aiqadam/shared'
 import { FastifyBaseLogger } from 'fastify'
+import { platformService } from '../../platform/platform.service'
 import { authenticationUtils } from '../authentication-utils'
 import { userFederatedIdentityService } from '../federated-identity/user-federated-identity-service'
 import { verifiedIdentityService } from '../verified-identity-service'
-import { platformService } from '../../platform/platform.service'
 import { systemGroupLookup } from './system-group-lookup'
 import { systemGroupService } from './system-group-service'
 
