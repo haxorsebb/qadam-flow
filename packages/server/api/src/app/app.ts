@@ -22,6 +22,8 @@ import { ldapConfigModule } from './authentication/ldap/ldap-config-module'
 import { ldapReconcileModule } from './authentication/ldap/ldap-reconcile-module'
 import { localAuthnModule } from './authentication/local-authn/local-authn-module'
 import { otpModule } from './authentication/otp/otp-module'
+import { systemAuthnModule } from './authentication/system/system-authn-module'
+import { systemReconcileModule } from './authentication/system/system-reconcile-module'
 import { chatModule } from './chat/chat.module'
 import { canaryRoutingMiddleware } from './core/canary/canary-routing.middleware'
 import { collaborativeModule } from './core/collaborative/collaborative.module'
@@ -178,8 +180,10 @@ export const setupApp = async (app: FastifyInstance): Promise<FastifyInstance> =
     await app.register(otpModule)
     await app.register(localAuthnModule)
     await app.register(ldapAuthnModule)
+    await app.register(systemAuthnModule)
     await app.register(ldapConfigModule)
     await app.register(ldapReconcileModule)
+    await app.register(systemReconcileModule)
     await app.register(alertsModule)
     await app.register(apiKeyModule)
     await app.register(projectMemberModule)

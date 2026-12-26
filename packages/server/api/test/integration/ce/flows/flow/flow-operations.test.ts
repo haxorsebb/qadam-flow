@@ -227,8 +227,9 @@ describe('Flow Operations API', () => {
         it('should update trigger to piece trigger', async () => {
             const ctx = await createTestContext(app!)
 
+            // Bundled qadams take precedence by name, so use a name unique to this fixture.
             const mockPiece = createMockQadamMetadata({
-                name: '@aiqadam/qadam-schedule',
+                name: '@aiqadam/qadam-test-flow-trigger',
                 version: '0.2.0',
                 qadamType: QadamType.OFFICIAL,
                 packageType: PackageType.REGISTRY,
@@ -247,8 +248,8 @@ describe('Flow Operations API', () => {
                 request: {
                     type: FlowTriggerType.PIECE,
                     settings: {
-                        qadamName: '@aiqadam/qadam-schedule',
-                        qadamVersion: '0.2.0',
+                        qadamName: mockPiece.name,
+                        qadamVersion: mockPiece.version,
                         input: {},
                         triggerName: 'every_hour',
                         propertySettings: {},
@@ -261,7 +262,8 @@ describe('Flow Operations API', () => {
             expect(response?.statusCode).toBe(StatusCodes.OK)
             const body = response?.json()
             expect(body.version.trigger.type).toBe(FlowTriggerType.PIECE)
-            expect(body.version.trigger.settings.qadamName).toBe('@aiqadam/qadam-schedule')
+            expect(body.version.trigger.settings.qadamName).toBe(mockPiece.name)
+            expect(body.version.trigger.settings.qadamVersion).toBe(mockPiece.version)
         })
     })
 
