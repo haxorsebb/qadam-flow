@@ -1,9 +1,8 @@
 /* eslint-disable no-console */
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
 import { cryptoUtils } from '@aiqadam/server-utils'
 import { FederatedIdentityProvider, PlatformRole, ProjectType, UserIdentityProvider } from '@aiqadam/shared'
 import { userFederatedIdentityService } from '../app/authentication/federated-identity/user-federated-identity-service'
+import { systemCredentials } from '../app/authentication/system/system-credentials'
 import { userIdentityService } from '../app/authentication/user-identity/user-identity-service'
 import { databaseConnection } from '../app/database/database-connection'
 import { system } from '../app/helper/system/system'
@@ -23,12 +22,10 @@ async function main(): Promise<void> {
     if (!requestedUsername || requestedUsername.includes(':') || requestedUsername.includes('\n')) {
         throw new Error('Invalid SYSTEM owner username')
     }
-    const { stdout } = await promisify(execFile)('getent', ['passwd', requestedUsername])
-    const account = stdout.trim().split('\n')[0]?.split(':')
-    if (!account || account.length < 7 || account[0] !== requestedUsername) {
+    const account = await systemCredentials.resolveAccount(requestedUsername)
+    if (account === null || account.username !== requestedUsername) {
         throw new Error('SYSTEM owner does not resolve to the required canonical NSS username')
     }
-    const displayName = account[4]?.split(',')[0] || requestedUsername
     const log = system.globalLogger()
     const db = databaseConnection()
 
@@ -53,7 +50,7 @@ async function main(): Promise<void> {
 
             const identity = await userIdentityService(log).create({
                 email: `${requestedUsername}@appliance.invalid`,
-                firstName: displayName,
+                firstName: account.displayName,
                 lastName: '',
                 password: await cryptoUtils.generateRandomPassword(),
                 provider: UserIdentityProvider.SYSTEM,
