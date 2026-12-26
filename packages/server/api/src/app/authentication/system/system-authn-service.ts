@@ -1,5 +1,3 @@
-import { execFile, spawn } from 'node:child_process'
-import { promisify } from 'node:util'
 import {
     AuthenticationResponse,
     ErrorCode,
@@ -14,10 +12,10 @@ import { platformService } from '../../platform/platform.service'
 import { authenticationUtils } from '../authentication-utils'
 import { userFederatedIdentityService } from '../federated-identity/user-federated-identity-service'
 import { verifiedIdentityService } from '../verified-identity-service'
+import { systemCredentials } from './system-credentials'
 import { systemGroupLookup } from './system-group-lookup'
 import { systemGroupService } from './system-group-service'
 
-const execFileAsync = promisify(execFile)
 const SESSION_TTL_SECONDS = 3600
 
 export const systemAuthnService = (log: FastifyBaseLogger) => ({
@@ -26,8 +24,8 @@ export const systemAuthnService = (log: FastifyBaseLogger) => ({
             throw invalidCredentials()
         }
 
-        const account = await resolveAccount(username)
-        if (account === null || !(await authenticatePam(account.username, password))) {
+        const account = await systemCredentials.resolveAccount(username)
+        if (account === null || !(await systemCredentials.authenticatePam({ username: account.username, password }))) {
             throw invalidCredentials()
         }
 
@@ -93,40 +91,6 @@ export const systemAuthnService = (log: FastifyBaseLogger) => ({
         })
     },
 })
-
-async function resolveAccount(username: string): Promise<{ username: string, displayName: string } | null> {
-    try {
-        const { stdout } = await execFileAsync('getent', ['passwd', username])
-        const firstLine = stdout.trim().split('\n')[0]
-        const fields = firstLine.split(':')
-        if (fields.length < 7 || !fields[0]) return null
-        const canonicalUsername = fields[0]
-        const displayName = (fields[4] ?? '').split(',')[0] || canonicalUsername
-        return { username: canonicalUsername, displayName }
-    }
-    catch {
-        return null
-    }
-}
-
-async function authenticatePam(username: string, password: string): Promise<boolean> {
-    return new Promise<boolean>((resolve) => {
-        const child = spawn('pamtester', [
-            process.env.AP_SYSTEM_AUTH_PAM_SERVICE ?? 'qadam',
-            username, 'authenticate', 'acct_mgmt',
-        ], { stdio: ['pipe', 'ignore', 'ignore'] })
-        let settled = false
-        const finish = (ok: boolean) => {
-            if (settled) return
-            settled = true
-            resolve(ok)
-        }
-        child.on('error', () => finish(false))
-        child.on('close', (code) => finish(code === 0))
-        child.stdin.on('error', () => finish(false))
-        child.stdin.end(`${password}\n`)
-    })
-}
 
 function invalidCredentials(): QadamFlowError {
     return new QadamFlowError({ code: ErrorCode.INVALID_CREDENTIALS, params: null })
