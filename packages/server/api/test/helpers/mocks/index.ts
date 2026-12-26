@@ -258,6 +258,7 @@ export const createMockProjectMember = (
         userId: projectMember?.userId,
         projectId: projectMember?.projectId ?? apId(),
         managedBy: projectMember?.managedBy ?? ProjectMemberManagedBy.MANUAL,
+        roleManuallySet: projectMember?.roleManuallySet ?? false,
     }
 }
 
