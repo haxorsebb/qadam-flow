@@ -2227,6 +2227,7 @@
   "User bind": "Привязка пользователя",
   "{hours, plural, =1 {1 hour} other {# hours}}": "{hours, plural, =1 {1 час} one {# час} few {# часа} many {# часов} other {# часа}}",
   "{days, plural, =1 {1 day} other {# days}}": "{days, plural, =1 {1 день} one {# день} few {# дня} many {# дней} other {# дня}}",
+  "Sign in with your appliance username and password.": "Войдите, используя имя пользователя и пароль для доступа к устройству.",
   "Sign in with your directory username and password.": "Войдите с помощью имени пользователя и пароля из каталога.",
   "Username": "Имя пользователя",
   "Too many attempts. Wait and try again.": "Слишком много попыток. Подождите и попробуйте снова.",

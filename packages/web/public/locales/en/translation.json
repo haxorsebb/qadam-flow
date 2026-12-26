@@ -2227,6 +2227,7 @@
   "User bind": "User bind",
   "{hours, plural, =1 {1 hour} other {# hours}}": "{hours, plural, =1 {1 hour} other {# hours}}",
   "{days, plural, =1 {1 day} other {# days}}": "{days, plural, =1 {1 day} other {# days}}",
+  "Sign in with your appliance username and password.": "Sign in with your appliance username and password.",
   "Sign in with your directory username and password.": "Sign in with your directory username and password.",
   "Username": "Username",
   "Too many attempts. Wait and try again.": "Too many attempts. Wait and try again.",

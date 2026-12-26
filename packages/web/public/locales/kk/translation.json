@@ -2227,6 +2227,7 @@
   "User bind": "Пайдаланушыны байланыстыру",
   "{hours, plural, =1 {1 hour} other {# hours}}": "{hours, plural, =1 {1 сағат} other {# сағат}}",
   "{days, plural, =1 {1 day} other {# days}}": "{days, plural, =1 {1 күн} other {# күн}}",
+  "Sign in with your appliance username and password.": "Құрылғыға пайдаланушы атыңыз бен құпия сөзіңіз арқылы кіріңіз.",
   "Sign in with your directory username and password.": "Каталог логині мен құпия сөзі арқылы кіріңіз.",
   "Username": "Пайдаланушы аты",
   "Too many attempts. Wait and try again.": "Тым көп әрекет. Күтіп, қайта көріңіз.",
