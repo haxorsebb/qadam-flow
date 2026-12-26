@@ -1,97 +1,131 @@
-# Issue #132 — physical appliance SYSTEM-auth POC
+# SYSTEM authentication on a physical test appliance
 
-This Compose project is a **disposable evaluation**, not part of the appliance's
-release-owned runtime. Keep it separate from `runtime` and do not attach it to
-the existing application database or queue.
+Use this procedure only for the isolated `qadam132` Compose project. Keep its database,
+queue, cache, secrets and volumes separate from the appliance runtime. The integrated
+appliance starts through `n8n-appliance-runtime.service` and provisions the owner
+during setup. Follow the [appliance runbook](https://github.com/haxorsebb/n8n-appliance/blob/deaa68f7e354bbdc2b1686d5b30336824a44e617/docs/runbooks/qadam-runtime.md)
+for that deployment.
 
-## Authentication boundary
+## Before enabling SYSTEM
 
-On the physical development appliance, combine `compose.yaml` and
-`appliance.compose.yaml`. Only the APP container receives the host SSSD
-responder socket directory; `/var/lib/sss/pipes/private` is shadowed with a
-private tmpfs. Do not mount `/etc/shadow`, `/etc/sssd`, keytabs or n8n secrets.
-The default stack binds its HTTP port to loopback only.
+- Start with an empty Qadam database. Enabling SYSTEM changes the login form and
+  rejects the normal password sign-in and sign-up requests. It does not convert an
+  existing local or LDAP owner. Do not enable it on a populated platform as a
+  migration shortcut.
+- Use the same tested Debian 13 image for APP and WORKER. The tags in
+  [compose.yaml](compose.yaml) identify an earlier POC. Select the candidate image
+  for both services and verify the revision before testing. With the local pull
+  policy, the image must already be present.
+- Combine [compose.yaml](compose.yaml) with [appliance.compose.yaml](appliance.compose.yaml).
+  Supply the isolated project's protected `.env` and `redis-users.acl`. Keep the HTTP
+  listener on loopback. Only APP receives the read-only SSSD socket directory.
+  A tmpfs masks `/var/lib/sss/pipes/private`. Keep host password files, SSSD
+  configuration, keytabs and other applications' secrets out of both containers.
+- Before marking a group, check for a TEAM project with the same name. Qadam can
+  adopt an unlinked project and grant members access to **existing content**.
+  Resolve any name collision before granting access.
 
-## First owner
+### APP settings
 
-The SYSTEM login endpoint intentionally **does not** claim the platform owner.
-When the APP has completed its database migrations, an authorized operator
-must explicitly provision the first owner *once*:
+| Variable | Value or default | Purpose |
+| --- | --- | --- |
+| `AP_SYSTEM_AUTH_ENABLED` | Set to `true` | Enable the SYSTEM form, sign-in and reconciliation |
+| `AP_SYSTEM_AUTH_OWNER_USERNAME` | `administrator` | Canonical account for the one-time bootstrap |
+| `AP_SYSTEM_AUTH_PAM_SERVICE` | `qadam` | PAM authentication and account checks |
+| `AP_SYSTEM_AUTH_GROUP_MARKER` | `qadam-group-marker` | Non-login account whose supplementary groups grant access |
+| `AP_SYSTEM_AUTH_ADMIN_GROUP` | `qadam-admins` | Marked group that additionally grants platform ADMIN |
+
+The application reads these `AP_SYSTEM_AUTH_*` names directly. The legacy
+`AP_SYSTEM_AUTH_USER_GROUP` setting in the POC override does not select eligible
+groups. Configure membership on the marker account instead.
+
+## Provision the first owner
+
+On the **physical test appliance**, run the following from the isolated Compose
+directory with APP running and its migrations complete. Check the names and GIDs
+before bootstrapping.
+
+```sh
+docker compose --env-file .env -f compose.yaml -f appliance.compose.yaml \
+  exec -T app sh -ec 'getent passwd administrator && id qadam-group-marker'
+```
+
+With the appliance defaults, the marker has primary GID 20052 and supplementary
+GIDs 20050 (`qadam-users`) and 20051 (`qadam-admins`). Verify that the configured
+owner resolves to the exact canonical name. Run the following once in the same
+directory.
 
 ```sh
 docker compose --env-file .env -f compose.yaml -f appliance.compose.yaml \
   exec -T app node packages/server/api/dist/src/scripts/bootstrap-system-owner.js
 ```
 
-The command reads `AP_SYSTEM_AUTH_OWNER_USERNAME` (default:
-`administrator`), verifies that it resolves to the same canonical NSS name,
-and creates the SYSTEM user identity, platform owner, personal project and
-federated subject link **in a single PostgreSQL transaction**. It does not take
-or store the appliance password and does not create a session. It requires
-`AP_SYSTEM_AUTH_ENABLED=true`, refuses existing application identities or
-platforms, and uses a transaction-scoped advisory lock to serialize attempts.
-It never migrates the database.
+Bootstrap requires `AP_CONTAINER_TYPE=APP` and SYSTEM enabled. It serializes
+attempts with a PostgreSQL advisory lock and creates the owner identity, platform,
+personal project and SYSTEM link in one transaction. It neither runs migrations
+nor takes a password or issues a session. A second attempt must refuse initialized
+data. Investigate any owner mismatch. Never delete accounts to force a retry.
 
-Repeat execution must fail without modifying existing accounts. After success,
-authenticate through the normal Qadam SYSTEM login form using the appliance
-password; PAM/SSSD validates the password and account eligibility.
+Sign in through the native form. APP resolves the username via NSS and requires both
+PAM authentication and account validation. The owner must already be linked to
+the platform owner ID. The owner is exempt from the marked-group requirement.
+Other eligible users receive a Qadam identity on first login. The SYSTEM subject
+is the canonical username. Never recycle an account name or group GID without
+reviewing its links to existing Qadam data.
 
-## Marked SYSTEM groups and native TEAM projects
+## How permissions change
 
-The non-login `qadam-group-marker` NSS identity is a member of every group
-that the appliance grants Qadam access to. Its supplementary groups are the
-authoritative allowlist; `qadam-users` is **not** hard-coded as the sole
-eligibility group. The canonical platform owner remains exempt from the group
-allowlist and is bound only by the trusted owner-bootstrap command.
+Qadam compares numeric GIDs. It excludes the marker's primary GID, even if the group
+name differs from the marker name. An ordinary user's primary GID can match a
+marked group. Each TEAM is linked by `system-group:gid:<GID>`. Renaming a group
+preserves the link. A TEAM already bound to another external group is skipped on
+a name conflict. The platform ADMIN check uses the **group name**. If the
+administrator group is renamed, update `AP_SYSTEM_AUTH_ADMIN_GROUP` on APP
+at the same time or the next sync can withdraw the promotion.
 
-For each marked group, Qadam creates a native TEAM project if none is linked.
-It uses `system-group:gid:<numeric GID>` as the project `externalId` so
-renaming a Unix group does not re-create the project. If an existing TEAM
-project has exactly the group name and no `externalId`, it is associated with
-that group; its name, project owner, data and administrator-selected roles
-are otherwise left intact. A project already associated with a different
-external group is not silently adopted.
+| Change | Result after successful synchronization |
+| --- | --- |
+| Join a marked group | Receive Viewer on its TEAM unless an existing membership governs access. |
+| Administrator changes a SYSTEM member to Editor | The override survives synchronization while that membership exists. |
+| Leave the group | Lose its SYSTEM membership, including the override. The TEAM and workflows remain. |
+| Rejoin | A new SYSTEM membership starts at Viewer. |
+| Join the marked administrator group | Receive platform ADMIN independently of the TEAM role. |
+| Leave the administrator group | A temporary promotion ends and the saved manual role returns. Other eligible TEAM memberships remain. |
 
-Qadam's original platform owner is the creator/project ADMIN of newly created
-TEAM projects. Ordinary users receive the native `Viewer` project role on
-first synchronization. The marked group `qadam-admins` additionally promotes
-the user's **platform** role to `ADMIN`. An external group may provide
-project membership only; LDAP's explicit group-to-existing-project mappings
-continue to work and now share the provenance-aware grant writer.
+SYSTEM reconciliation leaves MANUAL and LDAP memberships alone. LDAP uses its own
+directory mappings. The project member API rejects edits and removals of LDAP-managed
+memberships. Change those assignments in the directory or its mapping configuration.
 
-Synchronization runs during successful SYSTEM login and every minute through
-the native system-job scheduler, including before anyone has logged in to see
-newly marked TEAM projects. Removal from a marked group revokes only
-SYSTEM-managed project memberships, not projects/workflows or separately
-MANUAL/LDAP-managed membership rows. Administrators may adjust the role of
-a SYSTEM-managed membership; the adjusted role survives further group sync
-while membership remains valid, but is revoked if the external group is lost.
-The same preservation rule is applied to LDAP-managed project membership
-role edits.
+## Diagnose denied access or delayed revocation
 
-A missing/failed NSS marker resolution does not strip existing grants.
-New non-owner SYSTEM logins are refused when the marker cannot be read;
-project-grant sync failures also prevent a fresh SYSTEM session from being
-issued, rather than leaving unexpectedly stale permissions in place.
-Existing bearer sessions and independent integration tokens need their own
-revocation tests; this mechanism is **not** an instantaneous token revocation
-system. SSSD/NSS caches may delay detection of changed group membership.
+Reconciliation runs at successful SYSTEM sign-in and on a one-minute schedule.
+SSSD caches and job delays can extend that interval. Compare `id` for the user and
+marker on the host and inside APP. Check the primary GID separately with `id -g`.
+Keep the user resolvable until the group removal has been reconciled.
 
-## POC regression plan
+- Each NSS helper has a five-second timeout. PAM has 15 seconds for both checks
+  together. A failed account lookup, failed PAM check or unavailable user group
+  list denies new sign-in.
+- If the marker lookup fails, non-owner sign-in is denied and the scheduled job
+  preserves existing grants. If one user's group lookup fails, the job skips that
+  user. A successful lookup with no matching groups revokes SYSTEM-managed grants.
+  An empty set of marker supplementary groups can therefore affect every user.
+- SYSTEM sign-in issues a one-hour session. Check an existing session against the
+  affected project's API after reconciliation. A denied project request proves
+  loss of project access. Session invalidation and independent integration tokens
+  require separate checks.
 
-- Owner bootstrap succeeds once and subsequent runs refuse initialized data.
-- Owner and ordinary user can authenticate with correct appliance passwords,
-  but incorrect/locked/non-eligible users cannot obtain new sessions.
-- With `qadam-group-marker` in `qadam-users` and `qadam-admins`, Qadam
-  lists two distinct TEAM projects; the owner remains their project admin.
-- A non-admin member of `qadam-users` sees the corresponding TEAM project
-  with `Viewer` permissions, and no unrelated TEAM project.
-- A member of `qadam-admins` receives the native platform ADMIN role.
-- Adding a new marked group creates its TEAM project without user login.
-- Raising a managed user's project role in the Qadam UI survives sync;
-  removing the source group removes the managed membership, while separately
-  MANUAL memberships remain.
-- Verify scheduled revocation without a login, manual override preservation,
-  LDAP group-mapping regression, persisted projects after reboot, and no
-  database-migration drift.
+## Qualification record
 
+The isolated physical POC passed the following tests on 23–24 November 2026.
+
+- [Login denial, restoration and reuse of the original user ID](https://github.com/haxorsebb/n8n-appliance/issues/132#issuecomment-7088228084)
+- [Removal of a manually adjusted SYSTEM membership](https://github.com/haxorsebb/n8n-appliance/issues/132#issuecomment-7118609547) and [Viewer on rejoin](https://github.com/haxorsebb/n8n-appliance/issues/132#issuecomment-7118677417)
+- [Platform promotion](https://github.com/haxorsebb/n8n-appliance/issues/132#issuecomment-7118705875) and [demotion with other TEAM access preserved](https://github.com/haxorsebb/n8n-appliance/issues/132#issuecomment-7118745194)
+- [Server-side denial for an existing browser session](https://github.com/haxorsebb/n8n-appliance/issues/132#issuecomment-7118809700)
+
+The later numeric group matching and timeout fixes still need an integrated image
+check. Record the deployed revision. Verify owner and ordinary sign-in, wrong
+password and locked-account denial, and that the marker primary GID grants no
+access. Check revocation and restoration, then run the published webhook regression.
+Track deliberate SSSD interruption and recovery separately under appliance hardening.
