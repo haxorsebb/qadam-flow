@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-26
-deciders: []
+deciders: ["haxorsebb"]
 issue: "haxorsebb/n8n-appliance#132"
 supersedes: null
 superseded-by: null
@@ -17,6 +17,24 @@ Qadam links the verified username to a native principal and maintains platform r
 TEAM memberships from selected host groups. The API alone receives access to the
 host's SSSD responder sockets. An explicit bootstrap command binds the first platform
 owner on an empty installation.
+
+## Rationale
+
+For the Automaton fork, SYSTEM is the standard way to sign in with appliance
+accounts. An operator can move from local accounts to an LDAP or Active Directory
+backend without changing Qadam's sign-in code, provided the host preserves canonical
+usernames, GIDs and the PAM exchange that Qadam supports. This lets applications
+share directory configuration and account policy. It also removes the need to
+configure LDAP separately in Qadam on the appliance.
+
+The host supplies group membership. Qadam interprets it in the context of each
+project, so a person can administer one team and view another while retaining the
+same identity and authorship when access changes.
+
+This choice covers the current password and account checks. A provider that needs
+additional prompts or device authorization requires a compatible PAM conversation
+and user interface. Shared accounts alone do not provide browser single sign-on
+across applications.
 
 ## Context
 
