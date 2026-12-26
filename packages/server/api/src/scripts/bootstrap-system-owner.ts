@@ -3,9 +3,9 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { cryptoUtils } from '@aiqadam/server-utils'
 import { FederatedIdentityProvider, PlatformRole, ProjectType, UserIdentityProvider } from '@aiqadam/shared'
-import { databaseConnection } from '../app/database/database-connection'
 import { userFederatedIdentityService } from '../app/authentication/federated-identity/user-federated-identity-service'
 import { userIdentityService } from '../app/authentication/user-identity/user-identity-service'
+import { databaseConnection } from '../app/database/database-connection'
 import { system } from '../app/helper/system/system'
 import { platformService } from '../app/platform/platform.service'
 import { projectService } from '../app/project/project-service'
@@ -74,7 +74,7 @@ async function main(): Promise<void> {
                 entityManager,
             })
             await projectService(log).create({
-                displayName: "Qadam Flow's Project",
+                displayName: 'Qadam Flow\'s Project',
                 ownerId: owner.id,
                 platformId: platform.id,
                 type: ProjectType.PERSONAL,

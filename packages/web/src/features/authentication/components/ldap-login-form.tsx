@@ -31,7 +31,10 @@ type LdapLoginFormProps = {
   systemMode?: boolean;
 };
 
-export const LdapLoginForm = ({ onBack, systemMode = false }: LdapLoginFormProps) => {
+export const LdapLoginForm = ({
+  onBack,
+  systemMode = false,
+}: LdapLoginFormProps) => {
   const redirectAfterLogin = useRedirectAfterLogin();
 
   const form = useForm<LdapSignInRequest>({
@@ -45,7 +48,9 @@ export const LdapLoginForm = ({ onBack, systemMode = false }: LdapLoginFormProps
     HttpError,
     LdapSignInRequest
   >({
-    mutationFn: systemMode ? authenticationApi.systemSignIn : authenticationApi.ldapSignIn,
+    mutationFn: systemMode
+      ? authenticationApi.systemSignIn
+      : authenticationApi.ldapSignIn,
     onSuccess: (data) => {
       authenticationSession.saveResponse(data, false);
       redirectAfterLogin();
@@ -67,7 +72,9 @@ export const LdapLoginForm = ({ onBack, systemMode = false }: LdapLoginFormProps
         })}
       >
         <p className="text-sm text-muted-foreground">
-          {systemMode ? t('Sign in with your appliance username and password.') : t('Sign in with your directory username and password.')}
+          {systemMode
+            ? t('Sign in with your appliance username and password.')
+            : t('Sign in with your directory username and password.')}
         </p>
         <FormField
           name="username"
