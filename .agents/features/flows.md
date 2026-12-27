@@ -1,7 +1,7 @@
 # Flows Module
 
 ## Summary
-Flows are the core automation primitive in Qadam Flow. Each flow is a versioned directed graph of trigger and action steps stored as a JSONB tree. The module handles the full lifecycle: draft editing via a single-endpoint operation dispatch, publishing (locking a version and registering the trigger source), enabling/disabling, folder organization, sample data capture for testing, human-input forms/chat interfaces, and the visual builder frontend powered by XYFlow. All 26 flow modification types are dispatched through one endpoint (`POST /v1/flows/:id`) with a discriminated-union body.
+Flows are the core automation primitive in Qadam Flow. Each flow is a versioned directed graph of trigger and action steps stored as a JSONB tree. The module handles the full lifecycle: draft editing via a single-endpoint operation dispatch, publishing (locking a version and registering the trigger source), enabling/disabling, folder organization, sample data capture for testing, human-input forms/chat interfaces, and the visual builder frontend powered by XYFlow. All 28 flow modification types are dispatched through one endpoint (`POST /v1/flows/:id`) with a discriminated-union body.
 
 ## Key Files
 - `packages/server/api/src/app/flows/flow/flow.service.ts` — core service (operations, publish, enable/disable)
@@ -11,7 +11,7 @@ Flows are the core automation primitive in Qadam Flow. Each flow is a versioned 
 - `packages/server/api/src/app/flows/flow/human-input/` — form and chat public endpoints
 - `packages/shared/src/lib/automation/flows/flow.ts` — `Flow`, `PopulatedFlow` types
 - `packages/shared/src/lib/automation/flows/flow-version.ts` — `FlowVersion`, `FlowVersionState`
-- `packages/shared/src/lib/automation/flows/operations/` — `FlowOperationRequest` union and all 26 op types
+- `packages/shared/src/lib/automation/flows/operations/` — `FlowOperationRequest` union and all 28 op types
 - `packages/shared/src/lib/automation/flows/actions/action.ts` — `FlowAction` discriminated union
 - `packages/shared/src/lib/automation/flows/triggers/trigger.ts` — `FlowTrigger` discriminated union
 - `packages/shared/src/lib/automation/flows/util/expression-rewriter.ts` — AST-based rewriter that inserts `['output']` into step-reference expressions during schema migration
@@ -36,7 +36,7 @@ Flows are the core automation primitive in Qadam Flow. Each flow is a versioned 
 ## Domain Terms
 - **Flow**: The persistent automation record — holds status, folder, published version pointer, and metadata.
 - **FlowVersion**: An immutable (once locked) snapshot of the trigger + action graph. DRAFT state is editable; LOCKED state is the published baseline.
-- **FlowOperationRequest**: The discriminated union of all 26 modification types dispatched to `POST /v1/flows/:id`.
+- **FlowOperationRequest**: The discriminated union of all 28 modification types dispatched to `POST /v1/flows/:id`.
 - **Draft / Published split**: Editing always happens on the DRAFT version. `LOCK_AND_PUBLISH` snapshots it to LOCKED and optionally enables the flow.
 - **Trigger Source**: The external registration (webhook URL, polling schedule, app-event subscription) that fires the flow. Registered on enable, unregistered on disable.
 - **externalId**: A stable UUID used to cross-reference a flow across imports/templates (preserved through `IMPORT_FLOW` operations).
@@ -62,11 +62,12 @@ Flows are the core automation primitive in Qadam Flow. Each flow is a versioned 
 
 ## Flow Operations (Single-Endpoint Dispatch)
 
-All flow modifications go through `POST /v1/flows/:id` with a `FlowOperationRequest` discriminated union. **26 operation types**:
+All flow modifications go through `POST /v1/flows/:id` with a `FlowOperationRequest` discriminated union. **28 operation types**:
 
 - Structure: ADD_ACTION, UPDATE_ACTION, DELETE_ACTION, DUPLICATE_ACTION, MOVE_ACTION, SET_SKIP_ACTION (ADD_ACTION's `stepLocationRelativeToParent` also accepts `INSIDE_ON_SUCCESS_BRANCH` / `INSIDE_ON_FAILURE_BRANCH` for CoF sub-actions)
 - Branching: ADD_BRANCH, DELETE_BRANCH, DUPLICATE_BRANCH, MOVE_BRANCH
 - Trigger: UPDATE_TRIGGER
+- Settings: UPDATE_LOCALE_SOURCE, UPDATE_ERROR_HANDLER. The latter stores the published handler's project-local external ID on the draft. A locked source keeps its own association. Import clears it, a draft copy restores it, and changing to Flow Error clears it. See [flow runs](flow-runs.md#per-flow-error-workflows).
 - Publishing: LOCK_AND_PUBLISH, USE_AS_DRAFT, LOCK_FLOW, CHANGE_STATUS
 - Organization: CHANGE_FOLDER, CHANGE_NAME, UPDATE_OWNER, UPDATE_METADATA, IMPORT_FLOW
 - Data: SAVE_SAMPLE_DATA, UPDATE_SAMPLE_DATA_INFO, UPDATE_MINUTES_SAVED

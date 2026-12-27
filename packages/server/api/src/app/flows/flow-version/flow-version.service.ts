@@ -28,6 +28,7 @@ import { repoFactory } from '../../core/db/repo-factory'
 import { buildPaginator } from '../../helper/pagination/build-paginator'
 import { paginationHelper } from '../../helper/pagination/pagination-utils'
 import { userService } from '../../user/user-service'
+import { assertErrorWorkflowAccess, validateErrorWorkflow } from '../flow-run/error-workflow/configuration'
 import { sampleDataService } from '../step-run/sample-data.service'
 import { FlowVersionEntity } from './flow-version-entity'
 import { flowVersionMigrationService } from './flow-version-migration.service'
@@ -44,6 +45,7 @@ export const flowVersionService = (log: FastifyBaseLogger) => ({
         userOperation,
         entityManager,
         platformId,
+        copiedHandler,
     }: ApplyOperationParams): Promise<FlowVersion> {
         let operations: FlowOperationRequest[] = []
         let mutatedFlowVersion: FlowVersion = flowVersion
@@ -67,6 +69,9 @@ export const flowVersionService = (log: FastifyBaseLogger) => ({
                         // (about-to-be-overwritten) draft happened to have.
                         localeSource: previousVersion.localeSource,
                     },
+                }, {
+                    type: FlowOperationType.UPDATE_ERROR_HANDLER,
+                    request: { errorHandlerExternalId: previousVersion.errorHandlerExternalId ?? null },
                 }]
                 if (
                     previousVersion.trigger.type === FlowTriggerType.PIECE &&
@@ -121,6 +126,16 @@ export const flowVersionService = (log: FastifyBaseLogger) => ({
             }
         }
 
+        // Only a server-side copy of this flow's locked version can restore a local
+        // assignment. A deleted or disabled target must still be removable in the draft.
+        if (userOperation.type === FlowOperationType.IMPORT_FLOW && !isNil(copiedHandler)) {
+            mutatedFlowVersion.errorHandlerExternalId = copiedHandler
+        }
+        const settingHandler = userOperation.type === FlowOperationType.UPDATE_ERROR_HANDLER
+        await assertErrorWorkflowAccess({ log, version: mutatedFlowVersion, projectId, userId, settingHandler })
+        if (settingHandler) {
+            await validateErrorWorkflow({ version: mutatedFlowVersion, projectId, entityManager })
+        }
         mutatedFlowVersion.updated = dayjs().toISOString()
         if (userId) {
             mutatedFlowVersion.updatedBy = userId
@@ -429,6 +444,7 @@ type ApplyOperationParams = {
     platformId: PlatformId
     flowVersion: FlowVersion
     userOperation: FlowOperationRequest
+    copiedHandler?: string | null
     entityManager?: EntityManager
 }
 

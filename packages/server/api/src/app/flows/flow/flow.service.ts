@@ -62,6 +62,7 @@ import { SnapshotExportMode, snapshotPinExport } from '../../qadams/snapshot-exp
 import { eventPullerRegistry } from '../../trigger/long-polling/event-puller-registry'
 import { longPollingStatus } from '../../trigger/long-polling/long-polling-status'
 import { triggerSourceRepo, triggerSourceService } from '../../trigger/trigger-source/trigger-source-service'
+import { assertErrorWorkflowAccess, validateErrorWorkflow } from '../flow-run/error-workflow/configuration'
 import { flowVersionMigrationService } from '../flow-version/flow-version-migration.service'
 import { flowVersionRepo, flowVersionService } from '../flow-version/flow-version.service'
 import { flowFolderService } from '../folder/folder.service'
@@ -549,6 +550,8 @@ export const flowService = (log: FastifyBaseLogger) => ({
         })
 
         assertFlowVersionPublishable({ flowVersion: latestFlowVersion })
+        await assertErrorWorkflowAccess({ log, version: latestFlowVersion, userId, projectId })
+        await validateErrorWorkflow({ version: latestFlowVersion, projectId })
         if (latestFlowVersion.state === FlowVersionState.DRAFT) {
             await fetchMissingQadamPins({ flowVersion: latestFlowVersion, platformId, log })
         }
@@ -579,6 +582,8 @@ export const flowService = (log: FastifyBaseLogger) => ({
             }
             // The gate again, on what is about to be locked: an edit may have landed since it ran above.
             assertFlowVersionPublishable({ flowVersion: currentFlowVersion })
+            await assertErrorWorkflowAccess({ log, version: currentFlowVersion, userId, projectId })
+            await validateErrorWorkflow({ version: currentFlowVersion, projectId, entityManager })
             const lockedFlowVersion = await lockFlowVersionIfNotLocked({
                 flowVersion: currentFlowVersion,
                 userId,
@@ -1111,6 +1116,7 @@ async function createNewDraftIfVersionIsPublished({
     })
     if (lastVersion.state === FlowVersionState.LOCKED) {
         const lockedVersion = lastVersion
+        await assertErrorWorkflowAccess({ log, version: lockedVersion, userId, projectId })
         lastVersion = await flowVersionService(log).createEmptyVersion(flowId, {
             displayName: lockedVersion.displayName,
             notes: lockedVersion.notes,
@@ -1139,6 +1145,7 @@ async function createNewDraftIfVersionIsPublished({
                 platformId,
                 flowVersion: lastVersion,
                 userOperation: operation,
+                copiedHandler: lockedVersion.errorHandlerExternalId,
             })
         }
     }

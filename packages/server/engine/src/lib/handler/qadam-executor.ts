@@ -48,6 +48,13 @@ const executeAction: ActionHandler<QadamAction> = async ({ action, executionStat
             throw new EngineGenericError('ActionNameNotSetError', 'Action name is not set')
         }
 
+        // Inline subflows and agent tools share the outer job's token. Only direct
+        // handler steps may request the source journal, even within that process.
+        if ((constants.isInlineChild || constants.isAgentToolCall)
+            && action.settings.qadamName === '@aiqadam/qadam-subflows'
+            && action.settings.actionName === 'getFailedExecution') {
+            throw new Error('Get Failed Execution must run directly in a Flow Error workflow.')
+        }
         const { qadamAction, qadam } = await qadamLoader.getQadamAndActionOrThrow({
             qadamName: action.settings.qadamName,
             qadamVersion: action.settings.qadamVersion,

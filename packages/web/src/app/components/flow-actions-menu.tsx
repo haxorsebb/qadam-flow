@@ -4,6 +4,7 @@ import {
   FlowVersion,
   Permission,
   PopulatedFlow,
+  isFlowErrorTrigger,
   qadamVersionParser,
 } from '@aiqadam/shared';
 import { useMutation } from '@tanstack/react-query';
@@ -18,11 +19,13 @@ import {
   Pencil,
   Share2,
   Trash2,
+  TriangleAlert,
 } from 'lucide-react';
 import React, { useState } from 'react';
 import { useLocation } from 'react-router';
 import { toast } from 'sonner';
 
+import { FlowErrorHandlerDialog } from '@/app/builder/flow-error-handler-dialog';
 import { FlowLocaleSourceDialog } from '@/app/builder/flow-locale-source-dialog';
 import { ConfirmationDeleteDialog } from '@/components/custom/delete-dialog';
 import { PermissionNeededTooltip } from '@/components/custom/permission-needed-tooltip';
@@ -74,7 +77,7 @@ const FlowActionMenu: React.FC<FlowActionMenuProps> = ({
 }) => {
   const isRunsPage = useLocation().pathname.includes('/runs');
   const openNewWindow = useNewWindow();
-  const { checkAccess } = useAuthorization();
+  const { checkAccess, isFetchingProjectRole } = useAuthorization();
   const userHasPermissionToWriteFolder = checkAccess(Permission.WRITE_FOLDER);
   const userHasPermissionToUpdateFlow = checkAccess(Permission.WRITE_FLOW);
 
@@ -84,6 +87,17 @@ const FlowActionMenu: React.FC<FlowActionMenuProps> = ({
   const [isRenameOpen, setIsRenameOpen] = useState(false);
   const [renameValue, setRenameValue] = useState(flowVersion.displayName);
   const [isLocaleSettingsOpen, setIsLocaleSettingsOpen] = useState(false);
+  const [isErrorHandlerOpen, setIsErrorHandlerOpen] = useState(false);
+  const showErrorHandler =
+    insideBuilder &&
+    !readonly &&
+    !isRunsPage &&
+    !isFlowErrorTrigger(flowVersion.trigger);
+  const canEditErrorHandler =
+    !isFetchingProjectRole &&
+    userHasPermissionToUpdateFlow &&
+    checkAccess(Permission.UPDATE_FLOW_STATUS) &&
+    checkAccess(Permission.READ_RUN);
   const [isMoveOpen, setIsMoveOpen] = useState(false);
   const [folderToMoveId, setFolderToMoveId] = useState('');
   const { folders } = foldersHooks.useFolders();
@@ -278,6 +292,24 @@ const FlowActionMenu: React.FC<FlowActionMenuProps> = ({
               </DropdownMenuItem>
             </PermissionNeededTooltip>
           )}
+          {showErrorHandler && (
+            <PermissionNeededTooltip hasPermission={canEditErrorHandler}>
+              <DropdownMenuItem
+                disabled={!canEditErrorHandler}
+                onSelect={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  setOpen(false);
+                  setIsErrorHandlerOpen(true);
+                }}
+              >
+                <div className="flex items-center gap-2">
+                  <TriangleAlert className="size-4" />
+                  <span>{t('Error workflow')}</span>
+                </div>
+              </DropdownMenuItem>
+            </PermissionNeededTooltip>
+          )}
           {!readonly &&
             insideBuilder &&
             !embedState.hideExportAndImportFlow && (
@@ -384,6 +416,12 @@ const FlowActionMenu: React.FC<FlowActionMenuProps> = ({
         <FlowLocaleSourceDialog
           open={isLocaleSettingsOpen}
           onOpenChange={setIsLocaleSettingsOpen}
+        />
+      )}
+      {showErrorHandler && canEditErrorHandler && (
+        <FlowErrorHandlerDialog
+          open={isErrorHandlerOpen}
+          onOpenChange={setIsErrorHandlerOpen}
         />
       )}
       <MoveToFolderDialog

@@ -48,6 +48,10 @@ export const jobQueue = (log: FastifyBaseLogger) => ({
                     priority: JOB_PRIORITY[getDefaultJobPriority(data)],
                     delay: params.delay,
                     jobId: params.id,
+                    // Cover a lost enqueue acknowledgement while the durable handler row
+                    // is still QUEUED and the metadata worker has not flushed its outcome.
+                    // Only deduplicate BEGIN. A waitpoint RESUME reuses the same run/job id.
+                    ...params.errorDispatch && { deduplication: { id: `failure-${params.id}`, ttl: 86_400_000 } },
                     ...data.jobType === WorkerJobType.EXECUTE_FLOW ? jobRetry.executeFlowJobOptions : {},
                     ...isUserInteractionJob(data.jobType) ? {
                         attempts: 1,
@@ -219,6 +223,7 @@ type BaseAddParams<JD extends Omit<JobData, 'engineToken'>, JT extends JobType> 
     data: JD
     type: JT
     delay?: number
+    errorDispatch?: boolean
 }
 type RepeatingJobAddParams = BaseAddParams<PollingJobData | RenewWebhookJobData, JobType.REPEATING> & {
     scheduleOptions: ScheduleOptions

@@ -20,6 +20,7 @@ const mockFlow = {
             type: FlowTriggerType.PIECE,
             settings: {
                 qadamName: '@aiqadam/qadam-subflows',
+                triggerName: 'callableFlow',
                 input: { exampleData: { sampleData: {} } },
             },
         },

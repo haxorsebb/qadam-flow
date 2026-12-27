@@ -9,7 +9,7 @@ import { FlowStatus } from '../flow'
 import { FlowVersion, FlowVersionState } from '../flow-version'
 import { Note } from '../note'
 import { SampleDataSetting, SaveSampleDataRequest } from '../sample-data'
-import { EmptyTrigger, FlowTrigger, FlowTriggerType, QadamTrigger, QadamTriggerSettings } from '../triggers/trigger'
+import { EmptyTrigger, FlowTrigger, FlowTriggerType, isFlowErrorTrigger, QadamTrigger, QadamTriggerSettings } from '../triggers/trigger'
 import { flowQadamUtil } from '../util/flow-qadam-util'
 import { flowStructureUtil } from '../util/flow-structure-util'
 import { _addAction } from './add-action'
@@ -56,6 +56,7 @@ export enum FlowOperationType {
     ADD_NOTE = 'ADD_NOTE',
     UPDATE_SAMPLE_DATA_INFO = 'UPDATE_SAMPLE_DATA_INFO',
     UPDATE_LOCALE_SOURCE = 'UPDATE_LOCALE_SOURCE',
+    UPDATE_ERROR_HANDLER = 'UPDATE_ERROR_HANDLER',
 }
 
 // Caps on what one flow operation can make the schema parse (see BoundedArray); each is far
@@ -349,6 +350,10 @@ export const FlowOperationRequest = z.discriminatedUnion('type', [
         type: z.literal(FlowOperationType.UPDATE_LOCALE_SOURCE),
         request: UpdateLocaleSourceRequest,
     }).describe('Update Locale Source'),
+    z.object({
+        type: z.literal(FlowOperationType.UPDATE_ERROR_HANDLER),
+        request: z.object({ errorHandlerExternalId: z.string().trim().min(1).max(255).nullable() }),
+    }).describe('Update Error Workflow'),
 ])
 
 
@@ -404,6 +409,9 @@ export const flowOperations = {
                     operation.request.settings.qadamVersion = flowQadamUtil.getExactVersion(operation.request.settings.qadamVersion)
                 }
                 clonedVersion = _updateTrigger(clonedVersion, operation.request)
+                if (isFlowErrorTrigger(clonedVersion.trigger)) {
+                    clonedVersion.errorHandlerExternalId = null
+                }
                 break
             }
             case FlowOperationType.ADD_BRANCH: {
@@ -422,6 +430,8 @@ export const flowOperations = {
                 break
             }
             case FlowOperationType.IMPORT_FLOW: {
+                // Assignment is project-local, never accepted from an imported template.
+                clonedVersion.errorHandlerExternalId = null
                 const operations = _importFlow(clonedVersion, operation.request)
                 operations.forEach((operation) => {
                     clonedVersion = flowOperations.apply(clonedVersion, operation)
@@ -450,6 +460,10 @@ export const flowOperations = {
             }
             case FlowOperationType.UPDATE_SAMPLE_DATA_INFO: {
                 clonedVersion = _updateSampleDataInfo(clonedVersion, operation.request)
+                break
+            }
+            case FlowOperationType.UPDATE_ERROR_HANDLER: {
+                clonedVersion.errorHandlerExternalId = operation.request.errorHandlerExternalId
                 break
             }
             case FlowOperationType.UPDATE_LOCALE_SOURCE: {

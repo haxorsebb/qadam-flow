@@ -6,11 +6,20 @@ import { z } from 'zod'
 import { entitiesMustBeOwnedByCurrentProject } from '../authentication/authorization'
 import { securityAccess } from '../core/security/authorization/fastify-security'
 import { flowService } from '../flows/flow/flow.service'
+import { getFailedExecution } from '../flows/flow-run/error-workflow/context'
 import { flowVersionService } from '../flows/flow-version/flow-version.service'
 
 export const flowEngineWorker: FastifyPluginAsyncZod = async (app) => {
 
     app.addHook('preSerialization', entitiesMustBeOwnedByCurrentProject)
+
+    app.get('/failed-execution', {
+        config: { security: securityAccess.engine() },
+        schema: { querystring: z.strictObject({}) },
+    }, async (request, reply) => {
+        reply.header('Cache-Control', 'no-store')
+        return getFailedExecution(request.log, request.principal.projectId, request.principal.id, request.headers['x-qadam-handler-run-id'])
+    })
 
     app.get('/populated-flows', GetAllFlowsByProjectParams, async (request) => {
         return flowService(request.log).list({

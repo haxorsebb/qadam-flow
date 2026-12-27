@@ -7,6 +7,7 @@ import {
     FlowVersion,
     FlowVersionId,
     FlowVersionState,
+    isFlowErrorTrigger,
     isFlowRunStateTerminal,
     isNil,
     PrincipalType,
@@ -29,7 +30,7 @@ import { parseCallbackUrlProof } from './webhook-request-converter'
 
 // Locked flow versions are never edited (a change creates a new draft), so an answer for one holds
 // for as long as the process lives.
-const LOCKED_VERSION_IS_CALLABLE = lru<boolean>(10_000)
+const LOCKED_VERSION_INGRESS = lru<boolean | 'internal'>(10_000)
 const LOCKED_PARENT_CALL_STEPS = lru<ParentCallSteps>(10_000)
 const LEGACY_PROOF_NOTED = lru<boolean>(10_000)
 
@@ -59,9 +60,9 @@ const EXPRESSION = Symbol('expression')
 export const callableFlowIngress = (log: FastifyBaseLogger) => ({
     isCallableFlowTrigger,
 
-    async isCallableFlowVersion({ flowVersionId, immutable }: IsCallableFlowVersionParams): Promise<boolean> {
+    async isCallableFlowVersion({ flowVersionId, immutable }: IsCallableFlowVersionParams): Promise<boolean | 'internal'> {
         if (immutable) {
-            const cached = LOCKED_VERSION_IS_CALLABLE.get(flowVersionId)
+            const cached = LOCKED_VERSION_INGRESS.get(flowVersionId)
             if (!isNil(cached)) {
                 return cached
             }
@@ -71,9 +72,9 @@ export const callableFlowIngress = (log: FastifyBaseLogger) => ({
             // Unreadable target: treat it as callable, so the caller has to prove itself.
             return true
         }
-        const callable = isCallableFlowTrigger(flowVersion.trigger)
+        const callable = isFlowErrorTrigger(flowVersion.trigger) ? 'internal' : isCallableFlowTrigger(flowVersion.trigger)
         if (immutable) {
-            LOCKED_VERSION_IS_CALLABLE.set(flowVersionId, callable)
+            LOCKED_VERSION_INGRESS.set(flowVersionId, callable)
         }
         return callable
     },
@@ -365,6 +366,7 @@ type VerifyParentCallParams = {
 }
 
 type ParentCallRefusalReason =
+    | 'internal_only'
     | 'route'
     | 'raw_payload'
     | 'body'

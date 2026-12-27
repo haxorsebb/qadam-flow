@@ -1,4 +1,6 @@
 import { createQadam, QadamAuth, QadamCategory } from '@aiqadam/qadams-framework';
+import { getFailedExecution } from './lib/actions/get-failed-execution';
+import { flowError } from './lib/triggers/flow-error';
 import { callFlow } from './lib/actions/call-flow';
 import { callFlowForEach } from './lib/actions/call-flow-for-each';
 import { callableFlow } from './lib/triggers/callable-flow';
@@ -15,6 +17,6 @@ export const flows = createQadam({
   categories: [QadamCategory.CORE, QadamCategory.FLOW_CONTROL],
   logoUrl: '/assets/qadams/new-core/subflows.svg',
   authors: ['hazemadelkhalel'],
-  actions: [callFlow, callFlowForEach, response],
-  triggers: [callableFlow],
+  actions: [callFlow, callFlowForEach, response, getFailedExecution],
+  triggers: [callableFlow, flowError],
 });

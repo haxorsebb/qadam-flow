@@ -54,6 +54,10 @@ export const FlowVersionEntity = new EntitySchema<FlowVersionSchema>({
             type: 'jsonb',
             nullable: false,
         },
+        errorHandlerExternalId: {
+            type: String,
+            nullable: true,
+        },
         localeSource: {
             type: String,
             nullable: true,

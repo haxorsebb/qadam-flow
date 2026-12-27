@@ -2,7 +2,7 @@ import { FileType, FlowRun, FlowRunProgressEvent, FlowRunStatus, isFlowRunStateT
 import { Job, Queue, Worker } from 'bullmq'
 import { BullMQOtel } from 'bullmq-otel'
 import { FastifyBaseLogger } from 'fastify'
-import { QueryFailedError } from 'typeorm'
+import { QueryFailedError, Raw } from 'typeorm'
 import { websocketService } from '../../core/websockets.service'
 import { distributedLock, distributedStore, redisConnections } from '../../database/redis-connections'
 import { fileService } from '../../file/file.service'
@@ -12,6 +12,7 @@ import { system } from '../../helper/system/system'
 import { AppSystemProp } from '../../helper/system/system-props'
 import { QueueName, redisMetadataKey, RunsMetadataJobData, RunsMetadataQueueConfig, runsMetadataQueueFactory, RunsMetadataUpsertData } from '../../workers/job'
 import { flowService } from '../flow/flow.service'
+import { persistRunResult } from './error-workflow/outbox'
 import { flowRunRepo } from './flow-run-service'
 import { flowRunSideEffects } from './flow-run-side-effects'
 import { joinWaitpointService } from './waitpoint/join-waitpoint-service'
@@ -160,13 +161,12 @@ async function processRunsMetadataUpdate({ log, job, key }: DrainRunsMetadataPar
     const existingFlowRun = await flowRunRepo().findOneBy({ id: job.data.runId, projectId })
     let savedFlowRun: FlowRun
     if (!isNil(existingFlowRun)) {
-        await updateFlowRunIgnoringDanglingLogsFile({ runId: job.data.runId, projectId, runMetadata, logsFileId, log, job })
-        const updatedFlowRun = await flowRunRepo().findOneBy({ id: job.data.runId, projectId })
+        const updatedFlowRun = await updateFlowRunIgnoringDanglingLogsFile({ runId: job.data.runId, projectId, runMetadata, logsFileId, log, job })
         if (isNil(updatedFlowRun)) {
             log.info({
                 jobId: job.id,
                 runId: job.data.runId,
-            }, '[runsMetadataQueue#worker] Flow run was deleted during update, skipping job')
+            }, '[runsMetadataQueue#worker] Flow run was deleted or terminal report predates a retry, skipping job')
             await consumeProcessedMetadata({ key, runMetadata })
             return false
         }
@@ -197,10 +197,10 @@ async function processRunsMetadataUpdate({ log, job, key }: DrainRunsMetadataPar
             await consumeProcessedMetadata({ key, runMetadata })
             return false
         }
-        savedFlowRun = await flowRunRepo().save({
+        savedFlowRun = await persistRunResult(runMetadata.status, manager => flowRunRepo(manager).save({
             ...runMetadata,
             logsFileId: logsFileId ?? null,
-        })
+        }))
     }
 
     const parentRunId = savedFlowRun.parentRunId
@@ -306,10 +306,29 @@ async function resolveWritableLogsFileId({ log, job, projectId, runMetadata }: R
     return undefined
 }
 
-async function updateFlowRunIgnoringDanglingLogsFile({ runId, projectId, runMetadata, logsFileId, log, job }: UpdateFlowRunParams): Promise<void> {
-    const { error } = await tryCatch(() => flowRunRepo().update({ id: runId, projectId }, buildFlowRunUpdate({ runMetadata, logsFileId })))
+async function updateFlowRunIgnoringDanglingLogsFile({ runId, projectId, runMetadata, logsFileId, log, job }: UpdateFlowRunParams): Promise<FlowRun | null> {
+    // Retry the whole transaction on a stale log FK. Postgres cannot continue inside a failed transaction.
+    const save = (fileId: string | undefined): Promise<FlowRun | null> => persistRunResult(runMetadata.status, async manager => {
+        const repository = flowRunRepo(manager)
+        // A crash between commit and Redis consumption can replay the previous
+        // terminal snapshot after a same-id retry. Check the boundary on the
+        // UPDATE itself so a concurrent retry cannot slip between a read and write.
+        const terminal = !isNil(runMetadata.finishTime) && !isNil(runMetadata.status)
+            && isFlowRunStateTerminal({ status: runMetadata.status, ignoreInternalError: false })
+        const result = await repository.update({
+            id: runId, projectId,
+            ...terminal && {
+                startTime: Raw(column => `("retryGeneration" = 0 OR ${column} IS NULL OR ${column} <= :finished)`, { finished: runMetadata.finishTime }),
+            },
+        }, buildFlowRunUpdate({ runMetadata, logsFileId: fileId }))
+        if (result.affected === 0) {
+            return null
+        }
+        return repository.findOneBy({ id: runId, projectId })
+    })
+    const { data, error } = await tryCatch(() => save(logsFileId))
     if (isNil(error)) {
-        return
+        return data
     }
     if (!isNil(logsFileId) && isLogsFileForeignKeyViolation(error)) {
         // The file vanished between the existence check and the write; status and
@@ -318,8 +337,7 @@ async function updateFlowRunIgnoringDanglingLogsFile({ runId, projectId, runMeta
             runId: job.data.runId,
             logsFileId,
         }, '[runsMetadataQueue#worker] Logs file gone mid-write, retrying status update without it')
-        await flowRunRepo().update({ id: runId, projectId }, buildFlowRunUpdate({ runMetadata, logsFileId: undefined }))
-        return
+        return save(undefined)
     }
     throw error
 }
