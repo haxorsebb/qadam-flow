@@ -44,6 +44,7 @@ import { MoveToFolderDialog } from '@/features/automations/components/move-to-fo
 import { FlowCreatedByBadge } from '@/features/flows/components/flow-created-by-badge';
 import { FlowStatusToggle } from '@/features/flows/components/flow-status-toggle';
 import { ShareTemplateDialog } from '@/features/flows/components/share-template-dialog';
+import { flowHooks } from '@/features/flows/hooks/flow-hooks';
 import { QadamIconList } from '@/features/qadams/components/qadam-icon-list';
 import { cn } from '@/lib/utils';
 
@@ -105,6 +106,9 @@ export const AutomationsTableRow = ({
   onLoadMore,
 }: AutomationsTableRowProps) => {
   const { embedState } = useEmbedding();
+  const canDuplicate = flowHooks.useCanDuplicateFlow(
+    isFlowItem(item) ? item.data.version : undefined,
+  );
   const [isMoveOpen, setIsMoveOpen] = useState(false);
   const [moveFolderId, setMoveFolderId] = useState('');
   const [isCreateTooltipOpen, setIsCreateTooltipOpen] = useState(false);
@@ -280,7 +284,7 @@ export const AutomationsTableRow = ({
             {isFlowItem(item) && !embedState.hideDuplicateFlow && (
               <DropdownMenuItem
                 onClick={() => onDuplicate(item.data)}
-                disabled={isDuplicating}
+                disabled={isDuplicating || !canDuplicate}
               >
                 {isDuplicating ? (
                   <LoadingSpinner className="mr-2" />

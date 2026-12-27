@@ -69,6 +69,12 @@ export const FlowTrigger = z.union([
 
 export type FlowTrigger = z.infer<typeof FlowTrigger>
 
+export function isFlowErrorTrigger(trigger: FlowTrigger): boolean {
+    return trigger.type === FlowTriggerType.PIECE
+        && trigger.settings.qadamName === '@aiqadam/qadam-subflows'
+        && trigger.settings.triggerName === 'flowError'
+}
+
 
 export type StepSettings =
   | CodeActionSettings

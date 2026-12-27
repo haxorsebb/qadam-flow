@@ -18,6 +18,7 @@ import {
     FlowRunWithRetryError,
     FlowVersion,
     FlowVersionId,
+    isFlowErrorTrigger,
     isFlowRunStateTerminal,
     isNil,
     JobPayload,
@@ -25,6 +26,7 @@ import {
     PlatformId,
     ProjectId,
     QadamFlowError,
+    REDACTED_VALUE,
     ResumeReason,
     RunEnvironment,
     RunInternalError,
@@ -62,16 +64,6 @@ import { runsMetadataQueue } from './flow-runs-queue'
 import { waitpointService } from './waitpoint/waitpoint-service'
 
 const CANCELLABLE_STATUSES: FlowRunStatus[] = [FlowRunStatus.PAUSED, FlowRunStatus.QUEUED]
-
-/**
- * Mirrors `REDACTED_VALUE` in `packages/server/engine/src/lib/helper/log-redaction.ts`. The api
- * package cannot import that module directly: `@aiqadam/engine`'s `package.json` declares no
- * `main`/`exports` entry, and the monorepo's own tsconfig path for the bare specifier resolves
- * to `packages/server/engine/src/main.ts` — the sandbox worker's own bootstrap, which pulls in
- * `isolated-vm` and other sandbox-only dependencies that must never load inside the api process.
- * Duplicated here as the single place `retry()` checks for it.
- */
-const REDACTED_TRIGGER_OUTPUT_VALUE = '**REDACTED**'
 
 const tracer = trace.getTracer('flow-run-service')
 const PENDING_RUN_OWNER_TTL_SECONDS = system.getNumberOrThrow(AppSystemProp.FLOW_TIMEOUT_SECONDS)
@@ -261,7 +253,7 @@ export const flowRunService = (log: FastifyBaseLogger) => ({
                     // repeat the status update and the retried event for a retry that is not this one.
                     return findFlowRunOrThrow(oldFlowRun.id)
                 }
-                await flowRunRepo().update({
+                await flowRunRepo().manager.getRepository(FlowRunEntity).update({
                     id: oldFlowRun.id,
                     projectId: oldFlowRun.projectId,
                 }, {
@@ -272,6 +264,7 @@ export const flowRunService = (log: FastifyBaseLogger) => ({
                     // so an attempt that succeeds could never clear the previous attempt's failure (#599).
                     // Raw SQL because `FlowRun.failedStep` is typed `FailedStep | undefined`, not nullable.
                     failedStep: () => 'NULL',
+                    retryGeneration: () => '"retryGeneration" + 1',
                 })
                 const updatedFlowRun = await findFlowRunOrThrow(oldFlowRun.id)
                 await flowRunSideEffects(log).onRetry(updatedFlowRun)
@@ -315,6 +308,9 @@ export const flowRunService = (log: FastifyBaseLogger) => ({
                 const triggerFailed = triggerStep?.status === StepOutputStatus.FAILED
                 const payload = triggerStep?.output
                 assertTriggerPayloadRetryable({ oldFlowRun, ranOnVersion, triggerStep: oldFlowRun.steps?.[ranOnVersion.trigger.name] })
+                if (isFlowErrorTrigger(latestFlowVersion.trigger)) {
+                    throw new QadamFlowError({ code: ErrorCode.VALIDATION, params: { message: 'A new Flow Error run requires a source failure.' } })
+                }
                 return this.start({
                     flowId: oldFlowRun.flowId,
                     payload,
@@ -515,6 +511,9 @@ export const flowRunService = (log: FastifyBaseLogger) => ({
     async startManualTrigger({ projectId, flowVersionId, triggeredBy }: StartManualTriggerParams): Promise<FlowRun> {
         const flowVersion = await flowVersionService(log).getOneOrThrow(flowVersionId)
         await flowService(log).getOneOrThrow({ id: flowVersion.flowId, projectId })
+        if (isFlowErrorTrigger(flowVersion.trigger)) {
+            throw new QadamFlowError({ code: ErrorCode.VALIDATION, params: { message: 'Flow Error is internal only.' } })
+        }
         const triggerPayload = {}
         const flowRun = await queueOrCreateInstantly({
             projectId,
@@ -614,7 +613,7 @@ export const flowRunService = (log: FastifyBaseLogger) => ({
  * log holds `**REDACTED**`.
  */
 function assertTriggerPayloadRetryable({ oldFlowRun, ranOnVersion, triggerStep }: AssertTriggerPayloadRetryableParams): void {
-    const triggerOutputRedacted = triggerStep?.output === REDACTED_TRIGGER_OUTPUT_VALUE
+    const triggerOutputRedacted = triggerStep?.output === REDACTED_VALUE
     if (ranOnVersion.trigger.logOutput !== false && !triggerOutputRedacted) {
         return
     }
@@ -789,6 +788,7 @@ export async function addToQueue(params: AddToQueueParams, log: FastifyBaseLogge
     await jobQueue(log).add({
         id: params.flowRun.id,
         type: JobType.ONE_TIME,
+        ...params.errorDispatch && { errorDispatch: true },
         data,
     })
     return params.flowRun
@@ -850,7 +850,7 @@ function queryBuilderForFlowRun(repo: Repository<FlowRun>): SelectQueryBuilder<F
         .addSelect(['"flowVersion"."displayName"'])
 }
 
-async function readLogsFile(log: FastifyBaseLogger, logsFileId: string, projectId: string): Promise<ExecutioOutputFile | null> {
+export async function readLogsFile(log: FastifyBaseLogger, logsFileId: string, projectId: string): Promise<ExecutioOutputFile | null> {
     const result = await fileService(log).getDataOrUndefined({
         projectId,
         fileId: logsFileId,
@@ -1133,6 +1133,7 @@ type GetOneParams = {
 }
 
 type AddToQueueParamsCommon = {
+    errorDispatch?: boolean
     flowRun: FlowRun
     platformId: PlatformId
     payload?: unknown

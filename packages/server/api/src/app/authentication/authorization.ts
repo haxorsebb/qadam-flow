@@ -14,7 +14,7 @@ import { preSerializationHookHandler } from 'fastify'
  */
 export const entitiesMustBeOwnedByCurrentProject: preSerializationHookHandler<Payload | null> = (request, _response, payload, done) => {
     request.log.trace(
-        { payload, principal: request.principal, route: request.routeOptions.config },
+        { principalType: request.principal.type, route: request.routeOptions.url },
         'entitiesMustBeOwnedByCurrentProject',
     )
     const principalProjectId = request.principal.type === PrincipalType.ENGINE ? request.principal.projectId : (request.projectId ?? undefined)

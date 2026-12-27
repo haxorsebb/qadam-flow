@@ -14,7 +14,9 @@
 | Durable loop | A top-level loop with `execution.durable`, which takes checkpoints instead of running out of `FLOW_TIMEOUT_SECONDS`. | resumable loop, long-running loop | Checkpoint |
 | Draft | The editable FlowVersion state; only one draft exists per flow at a time. | — | FlowVersion, Published, LOCK_AND_PUBLISH |
 | Flow | A named automation consisting of a trigger and one or more action steps, stored as a versioned JSONB graph. | workflow, automation, pipeline, scenario | FlowVersion, Trigger, Action, Run |
-| FlowOperationRequest | The discriminated union of all 26 modification types dispatched to the single flow update endpoint. | — | Flow, FlowVersion |
+| FlowOperationRequest | The discriminated union of all 28 modification types dispatched to the single flow update endpoint. | — | Flow, FlowVersion |
+| Flow Error | Internal Sub Flows trigger for one terminal production failure of a configured flow. | error webhook | FlowRun, FlowVersion |
+| FlowErrorDispatch | Persistent association of a failed run and retry generation with one reserved handler run. | retry log | Flow Error, FlowRun |
 | FlowRun | A single execution instance of a published flow, tracking status, logs, timing, and step results. | execution, job, run instance | Flow, FlowRunStatus, LogsFile |
 | FlowRunStatus | The state machine for a run: QUEUED, RUNNING, PAUSED, SUCCEEDED, FAILED, TIMEOUT, CANCELED, and others. | — | FlowRun |
 | FlowVersion | An immutable (once locked) snapshot of a flow's trigger + action graph; DRAFT is editable, LOCKED is published. | version, revision | Flow, Draft, Published |

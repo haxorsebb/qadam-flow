@@ -15,6 +15,7 @@
 import {
     ExecutionType,
     FlowActionType,
+    FlowRun,
     FlowRunStatus,
     FlowStatus,
     FlowTriggerType,
@@ -428,6 +429,76 @@ async function pollStatusWhenStepAppears({ flowRunId, projectId, stepName }: Pol
 }
 
 describe('Execute Flow E2E', () => {
+    it('dispatches Flow Error and reads the failed production execution through the worker', async () => {
+        const { mockProject } = await mockAndSaveBasicSetup()
+        const projectId = mockProject.id
+        const subflows = { qadamName: '@aiqadam/qadam-subflows', qadamVersion: '0.4.17' }
+        const webhook = { qadamName: '@aiqadam/qadam-webhook', qadamVersion: '0.1.38' }
+        await databaseConnection().getRepository('qadam_metadata').save([subflows, webhook].map(piece => createMockQadamMetadata({
+            name: piece.qadamName, version: piece.qadamVersion, platformId: undefined,
+            packageType: PackageType.REGISTRY, qadamType: QadamType.OFFICIAL,
+        })))
+        const handler = createMockFlow({ projectId, status: FlowStatus.ENABLED })
+        const source = createMockFlow({ projectId, status: FlowStatus.ENABLED })
+        await db.save('flow', [handler, source])
+        const trigger = {
+            type: FlowTriggerType.PIECE as const, name: 'trigger', valid: true,
+            displayName: 'Trigger', lastUpdatedDate: new Date().toISOString(),
+        }
+        const handlerVersion = createMockFlowVersion({
+            flowId: handler.id, state: FlowVersionState.LOCKED, valid: true,
+            trigger: {
+                ...trigger,
+                settings: { ...subflows, triggerName: 'flowError', input: {}, propertySettings: {} },
+                nextAction: {
+                    name: 'read_failure', displayName: 'Get Failed Execution', type: FlowActionType.PIECE, valid: true,
+                    settings: { ...subflows, actionName: 'getFailedExecution', input: {}, propertySettings: {}, errorHandlingOptions: {} },
+                },
+            },
+        })
+        const code = (name: string, body: string): Record<string, unknown> => ({
+            name, displayName: 'Code', type: FlowActionType.CODE, valid: true,
+            settings: { input: {}, sourceCode: { code: 'export const code = async () => { ' + body + ' }', packageJson: '{}' }, errorHandlingOptions: {} },
+        })
+        const document = { claimedPath: '/data/ingress/processing/fixture.pdf', metadata: { type: 'invoice', reference: 'TEST-001' } }
+        const sourceVersion = createMockFlowVersion({
+            flowId: source.id, state: FlowVersionState.LOCKED, valid: true,
+            trigger: {
+                ...trigger,
+                settings: { ...webhook, triggerName: 'catch_webhook', input: { authType: 'none' }, propertySettings: {} },
+                nextAction: {
+                    ...code('step_2', 'return ' + JSON.stringify({ document })),
+                    nextAction: code('step_1', 'throw new Error("Intentional runtime failure for issue #134")'),
+                },
+            },
+        })
+        await db.save('flow_version', handlerVersion)
+        await db.save('flow_version', { ...sourceVersion, errorHandlerExternalId: handler.externalId })
+        await db.update('flow', handler.id, { publishedVersionId: handlerVersion.id })
+        await db.update('flow', source.id, { publishedVersionId: sourceVersion.id })
+        const payload = { body: { probe: 'failure-context-002', value: 42 } }
+        const response = await app.inject({
+            method: 'POST', url: '/api/v1/webhooks/' + source.id, payload: payload.body,
+        })
+        expect(response.statusCode).toBe(200)
+        await vi.waitFor(async () => {
+            const children = await db.find<FlowRun>('flow_run', { flowId: handler.id, projectId })
+            expect(children).toHaveLength(1)
+            expect(children[0].finishTime).toBeTruthy()
+        }, { timeout: 60000, interval: 500 })
+        const run = await db.findOneByOrFail<FlowRun>('flow_run', { flowId: source.id, projectId })
+        const child = await db.findOneByOrFail<FlowRun>('flow_run', { parentRunId: run.id, projectId })
+        const result = await flowRunService(app.log).getOnePopulatedOrThrow({ id: child.id, projectId })
+        expect(result.status, result.failedStep?.message).toBe(FlowRunStatus.SUCCEEDED)
+        expect(result.steps.trigger.output).toMatchObject({ runId: run.id, flowId: source.id, failedStep: { name: 'step_1' } })
+        expect(result.steps.read_failure.output).toMatchObject({
+            status: 'AVAILABLE',
+            steps: { trigger: { output: payload }, step_2: { output: { document } }, step_1: { status: 'FAILED' } },
+        })
+        expect(JSON.stringify(result.steps)).not.toContain('Intentional runtime failure')
+        expect(await db.findOneBy('flow_run', { id: run.id })).toMatchObject({ status: FlowRunStatus.FAILED })
+    }, 90000)
+
     it('executes a webhook → data mapper → code flow end-to-end', async () => {
         const { mockPlatform, mockProject } = await mockAndSaveBasicSetup()
 
@@ -1238,7 +1309,13 @@ describe('Execute Flow E2E', () => {
             settings: {
                 sourceCode: {
                     code: `export const code = async () => {
-                        await new Promise((resolve) => setTimeout(resolve, 8000));
+                        // The isolated Code runtime has no Node timers. Sleep on its own
+                        // isolate thread while the engine reports the preceding step.
+                        if (typeof setTimeout === 'function') {
+                            await new Promise((resolve) => setTimeout(resolve, 8000));
+                        } else {
+                            Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 8000);
+                        }
                         return { slow: true };
                     }`,
                     packageJson: '{}',

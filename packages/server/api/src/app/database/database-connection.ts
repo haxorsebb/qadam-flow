@@ -16,6 +16,7 @@ import { ChatConversationEntity } from '../chat/chat-conversation-entity'
 import { FileEntity } from '../file/file.entity'
 import { FlagEntity } from '../flags/flag.entity'
 import { FlowEntity } from '../flows/flow/flow.entity'
+import { FlowErrorDispatchEntity } from '../flows/flow-run/error-workflow/dispatch-entity'
 import { FlowRunEntity } from '../flows/flow-run/flow-run-entity'
 import { WaitpointEntity } from '../flows/flow-run/waitpoint/waitpoint-entity'
 import { WaitpointSlotEntity } from '../flows/flow-run/waitpoint/waitpoint-slot-entity'
@@ -67,6 +68,7 @@ function getEntities(): EntitySchema<unknown>[] {
         FlowEntity,
         FlowVersionEntity,
         FlowRunEntity,
+        FlowErrorDispatchEntity,
         ProjectEntity,
         ConcurrencyPoolEntity,
         ProjectRoleEntity,

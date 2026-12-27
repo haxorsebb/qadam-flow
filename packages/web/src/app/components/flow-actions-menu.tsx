@@ -4,6 +4,7 @@ import {
   FlowVersion,
   Permission,
   PopulatedFlow,
+  isFlowErrorTrigger,
   qadamVersionParser,
 } from '@aiqadam/shared';
 import { useMutation } from '@tanstack/react-query';
@@ -18,11 +19,13 @@ import {
   Pencil,
   Share2,
   Trash2,
+  TriangleAlert,
 } from 'lucide-react';
 import React, { useState } from 'react';
 import { useLocation } from 'react-router';
 import { toast } from 'sonner';
 
+import { FlowErrorHandlerDialog } from '@/app/builder/flow-error-handler-dialog';
 import { FlowLocaleSourceDialog } from '@/app/builder/flow-locale-source-dialog';
 import { ConfirmationDeleteDialog } from '@/components/custom/delete-dialog';
 import { PermissionNeededTooltip } from '@/components/custom/permission-needed-tooltip';
@@ -41,7 +44,6 @@ import { ImportFlowDialog } from '@/features/flows/components/import-flow-dialog
 import { foldersHooks } from '@/features/folders';
 import { useAuthorization } from '@/hooks/authorization-hooks';
 import { flagsHooks } from '@/hooks/flags-hooks';
-import { authenticationSession } from '@/lib/authentication-session';
 import { useNewWindow } from '@/lib/navigation-utils';
 
 import { ShareTemplateDialog } from '../../features/flows/components/share-template-dialog';
@@ -74,7 +76,7 @@ const FlowActionMenu: React.FC<FlowActionMenuProps> = ({
 }) => {
   const isRunsPage = useLocation().pathname.includes('/runs');
   const openNewWindow = useNewWindow();
-  const { checkAccess } = useAuthorization();
+  const { checkAccess, isFetchingProjectRole } = useAuthorization();
   const userHasPermissionToWriteFolder = checkAccess(Permission.WRITE_FOLDER);
   const userHasPermissionToUpdateFlow = checkAccess(Permission.WRITE_FLOW);
 
@@ -84,6 +86,17 @@ const FlowActionMenu: React.FC<FlowActionMenuProps> = ({
   const [isRenameOpen, setIsRenameOpen] = useState(false);
   const [renameValue, setRenameValue] = useState(flowVersion.displayName);
   const [isLocaleSettingsOpen, setIsLocaleSettingsOpen] = useState(false);
+  const [isErrorHandlerOpen, setIsErrorHandlerOpen] = useState(false);
+  const showErrorHandler =
+    insideBuilder &&
+    !readonly &&
+    !isRunsPage &&
+    !isFlowErrorTrigger(flowVersion.trigger);
+  const canEditErrorHandler =
+    !isFetchingProjectRole &&
+    userHasPermissionToUpdateFlow &&
+    checkAccess(Permission.UPDATE_FLOW_STATUS) &&
+    checkAccess(Permission.READ_RUN);
   const [isMoveOpen, setIsMoveOpen] = useState(false);
   const [folderToMoveId, setFolderToMoveId] = useState('');
   const { folders } = foldersHooks.useFolders();
@@ -114,29 +127,10 @@ const FlowActionMenu: React.FC<FlowActionMenuProps> = ({
     },
   });
 
+  const canDuplicate = flowHooks.useCanDuplicateFlow(flowVersion);
   const { mutate: duplicateFlow, isPending: isDuplicatePending } = useMutation({
-    mutationFn: async () => {
-      const modifiedFlowVersion = {
-        ...flowVersion,
-        displayName: `${flowVersion.displayName} - Copy`,
-      };
-      const createdFlow = await flowsApi.create({
-        displayName: modifiedFlowVersion.displayName,
-        projectId: authenticationSession.getProjectId()!,
-        folderId: flow.folderId ?? undefined,
-      });
-      const updatedFlow = await flowsApi.update(createdFlow.id, {
-        type: FlowOperationType.IMPORT_FLOW,
-        request: {
-          displayName: modifiedFlowVersion.displayName,
-          trigger: modifiedFlowVersion.trigger,
-          schemaVersion: modifiedFlowVersion.schemaVersion,
-          notes: modifiedFlowVersion.notes,
-          localeSource: modifiedFlowVersion.localeSource,
-        },
-      });
-      return updatedFlow;
-    },
+    mutationFn: () => flowsApi.duplicate({ flow, version: flowVersion }),
+    onError: () => toast.error(t('Failed to duplicate flow')),
     onSuccess: (data) => {
       openNewWindow(`/flows/${data.id}`);
       onDuplicate();
@@ -229,11 +223,9 @@ const FlowActionMenu: React.FC<FlowActionMenuProps> = ({
             </PermissionNeededTooltip>
           )}
           {!embedState.hideDuplicateFlow && (
-            <PermissionNeededTooltip
-              hasPermission={userHasPermissionToUpdateFlow}
-            >
+            <PermissionNeededTooltip hasPermission={canDuplicate}>
               <DropdownMenuItem
-                disabled={!userHasPermissionToUpdateFlow}
+                disabled={!canDuplicate || isDuplicatePending}
                 onClick={() => duplicateFlow()}
               >
                 <div className="flex cursor-pointer  flex-row gap-2 items-center">
@@ -274,6 +266,24 @@ const FlowActionMenu: React.FC<FlowActionMenuProps> = ({
                 <div className="flex cursor-pointer flex-row gap-2 items-center">
                   <Languages className="h-4 w-4" />
                   <span>{t('Locale settings')}</span>
+                </div>
+              </DropdownMenuItem>
+            </PermissionNeededTooltip>
+          )}
+          {showErrorHandler && (
+            <PermissionNeededTooltip hasPermission={canEditErrorHandler}>
+              <DropdownMenuItem
+                disabled={!canEditErrorHandler}
+                onSelect={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  setOpen(false);
+                  setIsErrorHandlerOpen(true);
+                }}
+              >
+                <div className="flex items-center gap-2">
+                  <TriangleAlert className="size-4" />
+                  <span>{t('Error workflow')}</span>
                 </div>
               </DropdownMenuItem>
             </PermissionNeededTooltip>
@@ -384,6 +394,12 @@ const FlowActionMenu: React.FC<FlowActionMenuProps> = ({
         <FlowLocaleSourceDialog
           open={isLocaleSettingsOpen}
           onOpenChange={setIsLocaleSettingsOpen}
+        />
+      )}
+      {showErrorHandler && canEditErrorHandler && (
+        <FlowErrorHandlerDialog
+          open={isErrorHandlerOpen}
+          onOpenChange={setIsErrorHandlerOpen}
         />
       )}
       <MoveToFolderDialog

@@ -262,6 +262,9 @@ async function verifyCallableFlowCaller({ flow, flowVersionIdToRun, flowVersionT
         flowVersionId: flowVersionIdToRun,
         immutable: flowVersionToRun === WebhookFlowVersionToRun.LOCKED_FALL_BACK_TO_LATEST && flowVersionIdToRun === flow.publishedVersionId,
     })
+    if (isCallable === 'internal') {
+        return { verified: false, reason: 'internal_only' }
+    }
     if (!isCallable) {
         return { verified: true }
     }

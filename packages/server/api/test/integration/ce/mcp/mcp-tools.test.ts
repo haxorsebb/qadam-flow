@@ -1693,6 +1693,24 @@ describe('MCP Tools integration', () => {
         expect(structOutput).toContain('configured')
     })
 
+    it('ap_duplicate_flow preserves the local error workflow assignment on the copied draft', async () => {
+        const ctx = await createTestContext(app)
+        const projectId = ctx.project.id
+        const mcp = makeMcp(projectId)
+        const flowId = await createFlowAndGetId(mcp, 'Assigned source')
+        const [source] = await db.find<FlowVersion>('flow_version', { flowId })
+        const errorHandlerExternalId = apId()
+        await db.update('flow_version', source.id, { errorHandlerExternalId })
+
+        const result = await apDuplicateFlowTool({ mcp, userId: ctx.user.id }, mockLog).execute({ flowId })
+        const id = result.structuredContent?.flowId
+        if (typeof id !== 'string') {
+            throw new Error(text(result))
+        }
+        const copy = await flowService(mockLog).getOnePopulatedOrThrow({ id, projectId })
+        expect(copy.version.errorHandlerExternalId).toBe(errorHandlerExternalId)
+    })
+
     it('54. ap_duplicate_flow — uses custom name when provided', async () => {
         const ctx = await createTestContext(app)
         const mcp = makeMcp(ctx.project.id)

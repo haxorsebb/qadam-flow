@@ -55,8 +55,8 @@ export async function listFlowsWithSubflowTrigger({
     const flows = allFlows.filter(
         (flow) =>
             flow.version.trigger.type === FlowTriggerType.PIECE &&
-            flow.version.trigger.settings.qadamName ==
-            '@aiqadam/qadam-subflows'
+            flow.version.trigger.settings.qadamName === '@aiqadam/qadam-subflows' &&
+            flow.version.trigger.settings.triggerName === 'callableFlow'
     );
     return flows;
 }

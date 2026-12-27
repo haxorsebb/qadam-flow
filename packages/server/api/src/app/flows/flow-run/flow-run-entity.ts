@@ -13,6 +13,7 @@ import {
 } from '../../database/database-common'
 
 type FlowRunSchema = FlowRun & {
+    retryGeneration: number
     project: Project
     flow: Flow
     flowVersion: FlowVersion
@@ -27,6 +28,12 @@ export const FlowRunEntity = new EntitySchema<FlowRunSchema>({
     columns: {
         ...BaseColumnSchemaPart,
         projectId: ApIdSchema,
+        // A manual retry can reuse both the run id and the log. This counter is server-owned.
+        retryGeneration: {
+            type: Number,
+            default: 0,
+            select: false,
+        },
         flowId: ApIdSchema,
         flowVersionId: ApIdSchema,
         environment: {

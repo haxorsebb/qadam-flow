@@ -31,6 +31,7 @@ export const FlowVersion = z.object({
     // (see `$t[...]` in props-resolver.ts). `null` means "no override" — the run falls back to the
     // parent run's locale (for a subflow) or the project's `defaultLocale`.
     localeSource: Nullable(z.string()),
+    errorHandlerExternalId: z.string().nullish(),
 })
 
 export type FlowVersion = z.infer<typeof FlowVersion>

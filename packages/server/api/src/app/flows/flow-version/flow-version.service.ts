@@ -11,6 +11,7 @@ import {
     FlowVersion,
     FlowVersionId,
     FlowVersionState,
+    isFlowErrorTrigger,
     isNil,
     LATEST_FLOW_SCHEMA_VERSION,
     Note,
@@ -28,6 +29,7 @@ import { repoFactory } from '../../core/db/repo-factory'
 import { buildPaginator } from '../../helper/pagination/build-paginator'
 import { paginationHelper } from '../../helper/pagination/pagination-utils'
 import { userService } from '../../user/user-service'
+import { assertErrorWorkflowAccess, validateErrorWorkflow } from '../flow-run/error-workflow/configuration'
 import { sampleDataService } from '../step-run/sample-data.service'
 import { FlowVersionEntity } from './flow-version-entity'
 import { flowVersionMigrationService } from './flow-version-migration.service'
@@ -44,6 +46,7 @@ export const flowVersionService = (log: FastifyBaseLogger) => ({
         userOperation,
         entityManager,
         platformId,
+        copiedHandler,
     }: ApplyOperationParams): Promise<FlowVersion> {
         let operations: FlowOperationRequest[] = []
         let mutatedFlowVersion: FlowVersion = flowVersion
@@ -67,6 +70,9 @@ export const flowVersionService = (log: FastifyBaseLogger) => ({
                         // (about-to-be-overwritten) draft happened to have.
                         localeSource: previousVersion.localeSource,
                     },
+                }, {
+                    type: FlowOperationType.UPDATE_ERROR_HANDLER,
+                    request: { errorHandlerExternalId: previousVersion.errorHandlerExternalId ?? null },
                 }]
                 if (
                     previousVersion.trigger.type === FlowTriggerType.PIECE &&
@@ -121,6 +127,36 @@ export const flowVersionService = (log: FastifyBaseLogger) => ({
             }
         }
 
+        // Both draft creation and Duplicate restore a server-owned assignment. Keep
+        // unavailable targets editable in the draft and revalidate them on publish.
+        if (userOperation.type === FlowOperationType.IMPORT_FLOW && !isNil(copiedHandler)) {
+            mutatedFlowVersion.errorHandlerExternalId = copiedHandler
+        }
+        const settingHandler = userOperation.type === FlowOperationType.UPDATE_ERROR_HANDLER
+        const sourceVersionId = userOperation.type === FlowOperationType.IMPORT_FLOW ? userOperation.copyErrorHandlerFromVersionId : undefined
+        await assertErrorWorkflowAccess({ log, version: mutatedFlowVersion, projectId, userId, settingHandler, copyingHandler: !isNil(sourceVersionId) })
+        if (!isNil(sourceVersionId)) {
+            const source = await flowVersionRepo(entityManager).findOne({
+                where: { id: sourceVersionId, flow: { projectId } },
+                select: { id: true, errorHandlerExternalId: true },
+            })
+            if (isNil(source?.errorHandlerExternalId)) {
+                throw new QadamFlowError({
+                    code: ErrorCode.ENTITY_NOT_FOUND,
+                    params: { entityType: 'FlowVersion', entityId: sourceVersionId },
+                })
+            }
+            if (isFlowErrorTrigger(mutatedFlowVersion.trigger)) {
+                throw new QadamFlowError({
+                    code: ErrorCode.VALIDATION,
+                    params: { message: 'A Flow Error workflow cannot have an error workflow.' },
+                })
+            }
+            mutatedFlowVersion.errorHandlerExternalId = source.errorHandlerExternalId
+        }
+        if (settingHandler) {
+            await validateErrorWorkflow({ version: mutatedFlowVersion, projectId, entityManager })
+        }
         mutatedFlowVersion.updated = dayjs().toISOString()
         if (userId) {
             mutatedFlowVersion.updatedBy = userId
@@ -429,6 +465,7 @@ type ApplyOperationParams = {
     platformId: PlatformId
     flowVersion: FlowVersion
     userOperation: FlowOperationRequest
+    copiedHandler?: string | null
     entityManager?: EntityManager
 }
 

@@ -59,6 +59,7 @@ export const apDuplicateFlowTool = ({ mcp, userId }: McpToolContext, log: Fastif
                         platformId: project.platformId,
                         operation: {
                             type: FlowOperationType.IMPORT_FLOW,
+                            copyErrorHandlerFromVersionId: isNil(sourceFlow.version.errorHandlerExternalId) ? undefined : sourceFlow.version.id,
                             request: {
                                 displayName,
                                 trigger: sourceFlow.version.trigger,

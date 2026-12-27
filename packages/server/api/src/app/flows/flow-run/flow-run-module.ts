@@ -8,6 +8,7 @@ import { systemJobHandlers } from '../../helper/system-jobs/job-handlers'
 import { systemJobsSchedule } from '../../helper/system-jobs/system-job'
 import { telemetry } from '../../helper/telemetry.utils'
 import { engineResponseWatcher } from '../../workers/engine-response-watcher'
+import { startFlowErrorDispatcher } from './error-workflow/dispatcher'
 import { flowRunController } from './flow-run-controller'
 import { flowRunRepo } from './flow-run-service'
 import { joinWaitpointService } from './waitpoint/join-waitpoint-service'
@@ -77,4 +78,5 @@ export const flowRunModule: FastifyPluginAsync = async (app) => {
         await joinWaitpointService(app.log).expire(data)
     })
     await engineResponseWatcher(app.log).init()
+    startFlowErrorDispatcher(app)
 }

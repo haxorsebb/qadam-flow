@@ -36,6 +36,7 @@ import { AddAutoCompactToChatConversation1791400000000 } from './migration/postg
 import { AddContextVersionToQadamMetadata1791486366657 } from './migration/postgres/1791486366657-AddContextVersionToQadamMetadata'
 import { AddQadamPinMove1791630589901 } from './migration/postgres/1791630589901-AddQadamPinMove'
 import { AddExternallyManagedProjectRoleOverride1792100000000 } from './migration/postgres/1792100000000-AddExternallyManagedProjectRoleOverride'
+import { AddFlowErrorDispatch1798383937040 } from './migration/postgres/1798383937040-AddFlowErrorDispatch'
 
 const getSslConfig = (): boolean | TlsOptions => {
     const useSsl = system.get(AppSystemProp.POSTGRES_USE_SSL)
@@ -79,6 +80,7 @@ export const getMigrations = (): (new () => Migration)[] => {
         AddContextVersionToQadamMetadata1791486366657,
         AddQadamPinMove1791630589901,
         AddExternallyManagedProjectRoleOverride1792100000000,
+        AddFlowErrorDispatch1798383937040,
     ]
 }
 
