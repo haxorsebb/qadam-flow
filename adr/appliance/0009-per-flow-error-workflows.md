@@ -1,7 +1,7 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-27
-deciders: []
+deciders: ["haxorsebb"]
 issue: "haxorsebb/n8n-appliance#134"
 supersedes: null
 superseded-by: null

@@ -99,7 +99,7 @@ proposed ──► accepted ──► superseded (by NNNN)
 
 The fork keeps appliance decisions in a separate directory so upstream numbers stay stable.
 [Appliance ADR 0007](appliance/0007-appliance-system-identities-and-native-project-access.md) covers SYSTEM sign-in and native project access.
-[Appliance ADR 0009](appliance/0009-per-flow-error-workflows.md) proposes internal error workflows with on-demand access to the failed attempt.
+[Appliance ADR 0009](appliance/0009-per-flow-error-workflows.md) records the accepted decision to queue error workflows and retrieve retained execution data on demand.
 
 ## Index
 
