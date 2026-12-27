@@ -10,7 +10,9 @@ import {
   PopulatedFlow,
   FlowTrigger,
   FlowTriggerType,
+  isFlowErrorTrigger,
   isNil,
+  Permission,
   ErrorCode,
   SeekPage,
   Template,
@@ -31,6 +33,7 @@ import { qadamsApi } from '@/features/qadams/api/qadams-api';
 import { qadamSelectorUtils } from '@/features/qadams/utils/qadam-selector-utils';
 import { stepUtils } from '@/features/qadams/utils/step-utils';
 import { templatesApi } from '@/features/templates/api/templates-api';
+import { useAuthorization } from '@/hooks/authorization-hooks';
 import { flagsHooks } from '@/hooks/flags-hooks';
 import { api } from '@/lib/api';
 import { authenticationSession } from '@/lib/authentication-session';
@@ -42,6 +45,19 @@ import { flowsUtils } from '../utils/flows-utils';
 
 const createFlowsQueryKey = (projectId: string) => ['flows', projectId];
 export const flowHooks = {
+  useCanDuplicateFlow: (version?: FlowVersion) => {
+    const { checkAccess, isFetchingProjectRole } = useAuthorization();
+    return (
+      !isNil(version) &&
+      !isFetchingProjectRole &&
+      checkAccess(Permission.READ_FLOW) &&
+      checkAccess(Permission.WRITE_FLOW) &&
+      checkAccess(Permission.UPDATE_FLOW_STATUS) &&
+      ((isNil(version.errorHandlerExternalId) &&
+        !isFlowErrorTrigger(version.trigger)) ||
+        checkAccess(Permission.READ_RUN))
+    );
+  },
   invalidateFlowsQuery: (queryClient: QueryClient) => {
     queryClient.invalidateQueries({
       queryKey: createFlowsQueryKey(authenticationSession.getProjectId()!),

@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { BoundedArray, Nullable } from '../../../core/common'
+import { ApId } from '../../../core/common/id-generator'
 import { Metadata } from '../../../core/common/metadata'
 import { formErrors } from '../../../form-errors'
 import { ExportedUnresolvedSteps } from '../../qadams/exported-snapshot'
@@ -264,6 +265,8 @@ export const FlowOperationRequest = z.discriminatedUnion('type', [
     }).describe('Lock Flow'),
     z.object({
         type: z.literal(FlowOperationType.IMPORT_FLOW),
+        // Duplicate can reference a local version. Keep this outside the portable template.
+        copyErrorHandlerFromVersionId: ApId.optional(),
         request: ImportFlowRequest,
     }).describe('Import Flow'),
     z.object({

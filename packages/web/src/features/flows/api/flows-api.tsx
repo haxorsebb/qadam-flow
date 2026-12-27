@@ -2,6 +2,8 @@ import {
   GetFlowTemplateRequestQuery,
   CreateFlowRequest,
   FlowOperationRequest,
+  FlowOperationType,
+  isNil,
   FlowVersion,
   FlowVersionMetadata,
   GetFlowQueryParamsRequest,
@@ -23,6 +25,30 @@ export const flowsApi = {
   },
   create(request: CreateFlowRequest) {
     return api.post<PopulatedFlow>('/v1/flows', request);
+  },
+  async duplicate({
+    flow,
+    version,
+  }: DuplicateFlowParams): Promise<PopulatedFlow> {
+    const displayName = `${version.displayName} - Copy`;
+    const copy = await flowsApi.create({
+      displayName,
+      projectId: flow.projectId,
+      folderId: flow.folderId ?? undefined,
+    });
+    return flowsApi.update(copy.id, {
+      type: FlowOperationType.IMPORT_FLOW,
+      copyErrorHandlerFromVersionId: isNil(version.errorHandlerExternalId)
+        ? undefined
+        : version.id,
+      request: {
+        displayName,
+        trigger: version.trigger,
+        schemaVersion: version.schemaVersion,
+        notes: version.notes,
+        localeSource: version.localeSource,
+      },
+    });
   },
   update(
     flowId: string,
@@ -68,4 +94,18 @@ export const flowsApi = {
   count(query: CountFlowsRequest) {
     return api.get<number>('/v1/flows/count', query);
   },
+};
+
+type DuplicateFlowParams = {
+  flow: Pick<PopulatedFlow, 'projectId' | 'folderId'>;
+  version: Pick<
+    FlowVersion,
+    | 'id'
+    | 'displayName'
+    | 'trigger'
+    | 'schemaVersion'
+    | 'notes'
+    | 'localeSource'
+    | 'errorHandlerExternalId'
+  >;
 };

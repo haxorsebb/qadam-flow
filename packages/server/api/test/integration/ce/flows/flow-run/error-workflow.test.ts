@@ -45,7 +45,7 @@ async function published(handler?: string, projectId = ctx.project.id): Promise<
             settings: {
                 qadamName: handler ? '@aiqadam/qadam-webhook' : '@aiqadam/qadam-subflows',
                 triggerName: handler ? 'catch_webhook' : 'flowError',
-                input: {}, propertySettings: {}, qadamVersion: handler ? '0.1.38' : '0.4.17',
+                input: handler ? { authType: 'none' } : {}, propertySettings: {}, qadamVersion: handler ? '0.1.38' : '0.4.17',
             },
         },
     })
@@ -201,6 +201,60 @@ describe('Per-flow error workflows', () => {
         expect((await set(ctx, foreign.externalId)).statusCode).toBe(409)
         expect((await set(ctx, source.externalId)).statusCode).toBe(409)
         expect((await set(ctx, handler.externalId)).statusCode).toBe(200)
+    })
+
+    it('duplicates the selected local assignment, even while disabled, and clears it on a plain import', async () => {
+        const handler = await published()
+        const source = await published(handler.externalId)
+        const copy = await ctx.post('/v1/flows', { projectId: ctx.project.id, displayName: 'Copy' })
+        expect(copy.statusCode, copy.body).toBe(201)
+        const url = '/v1/flows/' + copy.json().id
+        const version = (await ctx.get('/v1/flows/' + source.id)).json().version
+        const request = { ...version, displayName: 'Copy', errorHandlerExternalId: apId() }
+        const duplicate = (): Promise<LightMyRequestResponse> => ctx.post(url, {
+            type: FlowOperationType.IMPORT_FLOW, copyErrorHandlerFromVersionId: source.flowVersionId, request,
+        })
+        const result = await duplicate()
+        expect(result.statusCode, result.body).toBe(200)
+        expect(result.json().version.errorHandlerExternalId).toBe(handler.externalId)
+        await db.update('flow', handler.id, { status: FlowStatus.DISABLED })
+        const disabled = await duplicate()
+        expect(disabled.statusCode, disabled.body).toBe(200)
+        expect((await ctx.get(url)).json().version.errorHandlerExternalId).toBe(handler.externalId)
+        const publish = await ctx.post(url, { type: FlowOperationType.LOCK_AND_PUBLISH, request: { status: FlowStatus.DISABLED } })
+        expect(publish.statusCode, publish.body).toBe(409)
+        await db.update('flow', handler.id, { status: FlowStatus.ENABLED })
+        const publishedCopy = await ctx.post(url, { type: FlowOperationType.LOCK_AND_PUBLISH, request: { status: FlowStatus.DISABLED } })
+        expect(publishedCopy.statusCode, publishedCopy.body).toBe(200)
+        expect(publishedCopy.json().version.errorHandlerExternalId).toBe(handler.externalId)
+        const imported = await ctx.post(url, { type: FlowOperationType.IMPORT_FLOW, request })
+        expect(imported.statusCode, imported.body).toBe(200)
+        expect(imported.json().version.errorHandlerExternalId).toBeNull()
+    })
+
+    it('rejects foreign source versions and unauthorized handler copies', async () => {
+        const handler = await published()
+        const source = await published(handler.externalId)
+        const foreign = await published(handler.externalId, (await createTestContext(app)).project.id)
+        const copy = await ctx.post('/v1/flows', { projectId: ctx.project.id, displayName: 'Copy' })
+        expect(copy.statusCode, copy.body).toBe(201)
+        const url = '/v1/flows/' + copy.json().id
+        const request = (await ctx.get('/v1/flows/' + source.id)).json().version
+        const duplicate = ({ actor, versionId }: { actor: TestContext, versionId: string }): Promise<LightMyRequestResponse> => actor.post(url, {
+            type: FlowOperationType.IMPORT_FLOW, copyErrorHandlerFromVersionId: versionId, request,
+        })
+        expect((await duplicate({ actor: ctx, versionId: foreign.flowVersionId })).statusCode).toBe(404)
+        const recursive = await ctx.post(url, {
+            type: FlowOperationType.IMPORT_FLOW, copyErrorHandlerFromVersionId: source.flowVersionId,
+            request: (await ctx.get('/v1/flows/' + handler.id)).json().version,
+        })
+        expect(recursive.statusCode, recursive.body).toBe(409)
+        await db.save('project_role', createMockProjectRole({
+            name: 'CopyWriter', platformId: ctx.platform.id, permissions: [Permission.READ_FLOW, Permission.WRITE_FLOW, Permission.UPDATE_FLOW_STATUS],
+        }))
+        const member = await createMemberContext(app, ctx, { projectRole: 'CopyWriter' })
+        expect((await duplicate({ actor: member, versionId: source.flowVersionId })).statusCode).toBe(403)
+        expect((await ctx.get(url)).json().version.errorHandlerExternalId).toBeNull()
     })
 
     it('replaces an intermediate internal error when a delayed automatic retry finally fails', async () => {

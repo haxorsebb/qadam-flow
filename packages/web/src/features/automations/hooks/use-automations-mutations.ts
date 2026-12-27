@@ -179,25 +179,8 @@ export function useAutomationsMutations(deps: MutationDeps) {
   });
 
   const { mutate: duplicateFlow, isPending: isDuplicating } = useMutation({
-    mutationFn: async (flow: PopulatedFlow) => {
-      const version = flow.version;
-      const displayName = `${version.displayName} - Copy`;
-      const createdFlow = await flowsApi.create({
-        displayName,
-        projectId: flow.projectId,
-        folderId: flow.folderId ?? undefined,
-      });
-      return flowsApi.update(createdFlow.id, {
-        type: FlowOperationType.IMPORT_FLOW,
-        request: {
-          displayName,
-          trigger: version.trigger,
-          schemaVersion: version.schemaVersion,
-          notes: version.notes,
-          localeSource: version.localeSource,
-        },
-      });
-    },
+    mutationFn: (flow: PopulatedFlow) =>
+      flowsApi.duplicate({ flow, version: flow.version }),
     onSuccess: (data) => {
       openNewWindow(`/flows/${data.id}`);
       deps.invalidateAll();

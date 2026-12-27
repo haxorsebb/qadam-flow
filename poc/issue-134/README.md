@@ -33,7 +33,7 @@ export const code = async () => {
 
 ## Behaviour and limits
 
-- The assignment belongs to the source version. Draft edits take effect on publication. Choose **None** and publish to remove it. Importing a template clears the project-local assignment. Restoring a previous version as a draft restores its setting.
+- The assignment belongs to the source version. Draft edits take effect on publication. Choose **None** and publish to remove it. Duplicating within the same project preserves the selected version’s assignment. If the handler is disabled, re-enable it or change the assignment before publishing the copy. Importing a template clears the project-local assignment. Restoring a previous version as a draft restores its setting.
 - The trigger reports project, flow, flow version, run ID, terminal status, finish time, failed step when known and a generic message. The action accepts no source ID. It runs only in the handler. Pass selected fields explicitly to other flows.
 - Production FAILED, TIMEOUT, INTERNAL_ERROR, MEMORY_LIMIT_EXCEEDED, LOG_SIZE_EXCEEDED and QUOTA_EXCEEDED qualify after automatic retries. Success, cancellation, pause, test runs and continued step errors that end successfully do not. Dispatch never retries or repairs the source.
 - The target is resolved at dispatch. A disabled, deleted or incompatible target is skipped. A queued job keeps its selected version. Delivery failures are retried with backoff. Handler failure is a separate failed run. Handler descendants cannot dispatch another handler in the same run chain.
@@ -43,7 +43,7 @@ export const code = async () => {
 
 ## Negative checks
 
-Run a successful variant and verify no handler starts. Reuse the handler from a second source. Disable the handler after publishing the source and verify the source still fails independently. Re-enable the handler for a new failure. Add a delay before the action, retry the source from the failed step during the delay and check that the earlier handler gets STALE. Make the handler itself fail and confirm there is no recursive execution.
+Duplicate the assigned source from the builder and from the Automations list. Reopen each draft and check that **Error workflow** already shows **Review failed documents** without manually assigning it. Publish a successful variant and verify no handler starts. Publish a failing variant and verify the shared handler returns the duplicate’s distinct probe. Disable the handler after publishing the source and verify the source still fails independently. Re-enable the handler for a new failure. Add a delay before the action, retry the source from the failed step during the delay and check that the earlier handler gets STALE. Make the handler itself fail and confirm there is no recursive execution.
 
 For an authorized database operator, the following read-only query diagnoses delivery without selecting the journal. Bind the project and source run IDs in the SQL client.
 

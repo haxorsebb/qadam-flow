@@ -11,6 +11,7 @@ import {
     FlowVersion,
     FlowVersionId,
     FlowVersionState,
+    isFlowErrorTrigger,
     isNil,
     LATEST_FLOW_SCHEMA_VERSION,
     Note,
@@ -126,13 +127,33 @@ export const flowVersionService = (log: FastifyBaseLogger) => ({
             }
         }
 
-        // Only a server-side copy of this flow's locked version can restore a local
-        // assignment. A deleted or disabled target must still be removable in the draft.
+        // Both draft creation and Duplicate restore a server-owned assignment. Keep
+        // unavailable targets editable in the draft and revalidate them on publish.
         if (userOperation.type === FlowOperationType.IMPORT_FLOW && !isNil(copiedHandler)) {
             mutatedFlowVersion.errorHandlerExternalId = copiedHandler
         }
         const settingHandler = userOperation.type === FlowOperationType.UPDATE_ERROR_HANDLER
-        await assertErrorWorkflowAccess({ log, version: mutatedFlowVersion, projectId, userId, settingHandler })
+        const sourceVersionId = userOperation.type === FlowOperationType.IMPORT_FLOW ? userOperation.copyErrorHandlerFromVersionId : undefined
+        await assertErrorWorkflowAccess({ log, version: mutatedFlowVersion, projectId, userId, settingHandler, copyingHandler: !isNil(sourceVersionId) })
+        if (!isNil(sourceVersionId)) {
+            const source = await flowVersionRepo(entityManager).findOne({
+                where: { id: sourceVersionId, flow: { projectId } },
+                select: { id: true, errorHandlerExternalId: true },
+            })
+            if (isNil(source?.errorHandlerExternalId)) {
+                throw new QadamFlowError({
+                    code: ErrorCode.ENTITY_NOT_FOUND,
+                    params: { entityType: 'FlowVersion', entityId: sourceVersionId },
+                })
+            }
+            if (isFlowErrorTrigger(mutatedFlowVersion.trigger)) {
+                throw new QadamFlowError({
+                    code: ErrorCode.VALIDATION,
+                    params: { message: 'A Flow Error workflow cannot have an error workflow.' },
+                })
+            }
+            mutatedFlowVersion.errorHandlerExternalId = source.errorHandlerExternalId
+        }
         if (settingHandler) {
             await validateErrorWorkflow({ version: mutatedFlowVersion, projectId, entityManager })
         }

@@ -12,18 +12,23 @@ type VersionParams = {
     entityManager?: EntityManager
 }
 
-export async function assertErrorWorkflowAccess({ log, version, userId, projectId, settingHandler }: VersionParams & {
+export async function assertErrorWorkflowAccess({ log, version, userId, projectId, settingHandler, copyingHandler }: VersionParams & {
     log: FastifyBaseLogger
     userId: string | null
     settingHandler?: boolean
+    copyingHandler?: boolean
 }): Promise<void> {
     // A service principal has already passed platform-level authorization. Human authors
     // must be allowed to read run data both when configuring a source and editing a handler.
-    if (isNil(userId) || (!settingHandler && isNil(version.errorHandlerExternalId) && !isFlowErrorTrigger(version.trigger))) {
+    if (isNil(userId) || (!settingHandler && !copyingHandler && isNil(version.errorHandlerExternalId) && !isFlowErrorTrigger(version.trigger))) {
         return
     }
     const access = await projectService(log).resolveUserProjectAccessOrThrow({ userId, projectId })
-    if (![Permission.WRITE_FLOW, Permission.READ_RUN].every(permission => canAccessProjectPermission({ access, permission }))) {
+    const required = [Permission.WRITE_FLOW, Permission.READ_RUN]
+    if (copyingHandler) {
+        required.push(Permission.READ_FLOW)
+    }
+    if (!required.every(permission => canAccessProjectPermission({ access, permission }))) {
         throwNoProjectAccess()
     }
 }

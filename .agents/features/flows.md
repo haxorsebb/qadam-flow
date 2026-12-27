@@ -67,7 +67,7 @@ All flow modifications go through `POST /v1/flows/:id` with a `FlowOperationRequ
 - Structure: ADD_ACTION, UPDATE_ACTION, DELETE_ACTION, DUPLICATE_ACTION, MOVE_ACTION, SET_SKIP_ACTION (ADD_ACTION's `stepLocationRelativeToParent` also accepts `INSIDE_ON_SUCCESS_BRANCH` / `INSIDE_ON_FAILURE_BRANCH` for CoF sub-actions)
 - Branching: ADD_BRANCH, DELETE_BRANCH, DUPLICATE_BRANCH, MOVE_BRANCH
 - Trigger: UPDATE_TRIGGER
-- Settings: UPDATE_LOCALE_SOURCE, UPDATE_ERROR_HANDLER. The latter stores the published handler's project-local external ID on the draft. A locked source keeps its own association. Import clears it, a draft copy restores it, and changing to Flow Error clears it. See [flow runs](flow-runs.md#per-flow-error-workflows).
+- Settings: UPDATE_LOCALE_SOURCE, UPDATE_ERROR_HANDLER. The latter stores the published handler's project-local external ID on the draft. A locked source keeps its own association. Template import clears it. Duplicate in the builder, Automations list and `ap_duplicate_flow` uses the selected version ID to restore the project-local assignment on the server. Draft copies also preserve it. Changing the trigger to Flow Error clears it. See [flow runs](flow-runs.md#per-flow-error-workflows).
 - Publishing: LOCK_AND_PUBLISH, USE_AS_DRAFT, LOCK_FLOW, CHANGE_STATUS
 - Organization: CHANGE_FOLDER, CHANGE_NAME, UPDATE_OWNER, UPDATE_METADATA, IMPORT_FLOW
 - Data: SAVE_SAMPLE_DATA, UPDATE_SAMPLE_DATA_INFO, UPDATE_MINUTES_SAVED

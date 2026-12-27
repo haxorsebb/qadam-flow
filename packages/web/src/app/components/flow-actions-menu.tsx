@@ -44,7 +44,6 @@ import { ImportFlowDialog } from '@/features/flows/components/import-flow-dialog
 import { foldersHooks } from '@/features/folders';
 import { useAuthorization } from '@/hooks/authorization-hooks';
 import { flagsHooks } from '@/hooks/flags-hooks';
-import { authenticationSession } from '@/lib/authentication-session';
 import { useNewWindow } from '@/lib/navigation-utils';
 
 import { ShareTemplateDialog } from '../../features/flows/components/share-template-dialog';
@@ -128,29 +127,10 @@ const FlowActionMenu: React.FC<FlowActionMenuProps> = ({
     },
   });
 
+  const canDuplicate = flowHooks.useCanDuplicateFlow(flowVersion);
   const { mutate: duplicateFlow, isPending: isDuplicatePending } = useMutation({
-    mutationFn: async () => {
-      const modifiedFlowVersion = {
-        ...flowVersion,
-        displayName: `${flowVersion.displayName} - Copy`,
-      };
-      const createdFlow = await flowsApi.create({
-        displayName: modifiedFlowVersion.displayName,
-        projectId: authenticationSession.getProjectId()!,
-        folderId: flow.folderId ?? undefined,
-      });
-      const updatedFlow = await flowsApi.update(createdFlow.id, {
-        type: FlowOperationType.IMPORT_FLOW,
-        request: {
-          displayName: modifiedFlowVersion.displayName,
-          trigger: modifiedFlowVersion.trigger,
-          schemaVersion: modifiedFlowVersion.schemaVersion,
-          notes: modifiedFlowVersion.notes,
-          localeSource: modifiedFlowVersion.localeSource,
-        },
-      });
-      return updatedFlow;
-    },
+    mutationFn: () => flowsApi.duplicate({ flow, version: flowVersion }),
+    onError: () => toast.error(t('Failed to duplicate flow')),
     onSuccess: (data) => {
       openNewWindow(`/flows/${data.id}`);
       onDuplicate();
@@ -243,11 +223,9 @@ const FlowActionMenu: React.FC<FlowActionMenuProps> = ({
             </PermissionNeededTooltip>
           )}
           {!embedState.hideDuplicateFlow && (
-            <PermissionNeededTooltip
-              hasPermission={userHasPermissionToUpdateFlow}
-            >
+            <PermissionNeededTooltip hasPermission={canDuplicate}>
               <DropdownMenuItem
-                disabled={!userHasPermissionToUpdateFlow}
+                disabled={!canDuplicate || isDuplicatePending}
                 onClick={() => duplicateFlow()}
               >
                 <div className="flex cursor-pointer  flex-row gap-2 items-center">
