@@ -1,7 +1,7 @@
 import { createAction, Property } from '@aiqadam/qadams-framework';
 import { mayanAuth } from '../auth';
-import { request } from '../common/client';
-import { id, picker } from '../common/props';
+import { mayanClient } from '../common/client';
+import { mayanProps } from '../common/props';
 import { DocumentState, transfer } from './transfer';
 
 export const uploadDocumentFile = createAction({
@@ -13,7 +13,7 @@ export const uploadDocumentFile = createAction({
   audience: 'human',
   props: {
     ...transfer.uploadProps,
-    documentId: picker('Document', 'documents/'),
+    documentId: mayanProps.picker({ label: 'Document', path: 'documents/' }),
     versionAction: Property.StaticDropdown({
       displayName: 'Active version',
       required: true,
@@ -35,20 +35,27 @@ export const uploadDocumentFile = createAction({
     if (!['append', 'replace', 'keep'].includes(versionAction)) {
       throw new Error('Select how the new file affects the active version.');
     }
-    const documentId = id(propsValue.documentId);
+    const documentId = mayanProps.id(propsValue.documentId);
     const upload = transfer.prepare({
       file,
       override: filename,
       fields: { document_id: documentId, document_file_action_name: versionAction, comment },
     });
-    const previous = await request<DocumentState>(auth.props, `documents/${documentId}/`);
+    const previous = await mayanClient.request<DocumentState>({
+      auth: auth.props,
+      path: `documents/${documentId}/`,
+    });
     if (previous?.id !== documentId) {
       throw new Error('Could not verify the selected document before upload.');
     }
-    await request(auth.props, `sources/${id(sourceId)}/actions/document_file_upload/execute/`, {
-      method: 'POST',
-      body: upload.body,
-      timeout: 120000,
+    await mayanClient.request({
+      auth: auth.props,
+      path: `sources/${mayanProps.id(sourceId)}/actions/document_file_upload/execute/`,
+      options: {
+        method: 'POST',
+        body: upload.body,
+        timeout: 120000,
+      },
     });
     return transfer.accepted({ documentId, previous, upload, mode: versionAction });
   },

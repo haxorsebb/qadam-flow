@@ -1,7 +1,7 @@
 import { createAction } from '@aiqadam/qadams-framework';
 import { mayanAuth } from '../auth';
-import { request } from '../common/client';
-import { id, picker } from '../common/props';
+import { mayanClient } from '../common/client';
+import { mayanProps } from '../common/props';
 import { transfer } from './transfer';
 
 export const exportDocumentVersion = createAction({
@@ -12,8 +12,12 @@ export const exportDocumentVersion = createAction({
   auth: mayanAuth,
   audience: 'human',
   props: {
-    documentId: picker('Document', 'documents/'),
-    versionId: picker('Version', 'documents/{documentId}/versions/', ['documentId']),
+    documentId: mayanProps.picker({ label: 'Document', path: 'documents/' }),
+    versionId: mayanProps.picker({
+      label: 'Version',
+      path: 'documents/{documentId}/versions/',
+      parentKeys: ['documentId'],
+    }),
   },
   outputSchema: {
     fields: [
@@ -24,10 +28,14 @@ export const exportDocumentVersion = createAction({
   },
   errorHandlingOptions: transfer.noRetry,
   async run({ auth, propsValue }) {
-    const documentId = id(propsValue.documentId);
-    const versionId = id(propsValue.versionId);
-    await request(auth.props, `documents/${documentId}/versions/${versionId}/export/`, {
-      method: 'POST',
+    const documentId = mayanProps.id(propsValue.documentId);
+    const versionId = mayanProps.id(propsValue.versionId);
+    await mayanClient.request({
+      auth: auth.props,
+      path: `documents/${documentId}/versions/${versionId}/export/`,
+      options: {
+        method: 'POST',
+      },
     });
     return { status: 'accepted', documentId, versionId };
   },

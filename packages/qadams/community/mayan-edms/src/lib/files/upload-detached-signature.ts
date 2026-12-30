@@ -1,7 +1,7 @@
 import { createAction, Property } from '@aiqadam/qadams-framework';
 import { mayanAuth } from '../auth';
-import { request } from '../common/client';
-import { id, picker } from '../common/props';
+import { mayanClient } from '../common/client';
+import { mayanProps } from '../common/props';
 import { transfer } from './transfer';
 
 export const uploadDetachedSignature = createAction({
@@ -12,8 +12,12 @@ export const uploadDetachedSignature = createAction({
   auth: mayanAuth,
   audience: 'human',
   props: {
-    documentId: picker('Document', 'documents/'),
-    fileId: picker('Signed file', 'documents/{documentId}/files/', ['documentId']),
+    documentId: mayanProps.picker({ label: 'Document', path: 'documents/' }),
+    fileId: mayanProps.picker({
+      label: 'Signed file',
+      path: 'documents/{documentId}/files/',
+      parentKeys: ['documentId'],
+    }),
     signature: Property.File({
       displayName: 'Signature file',
       description:
@@ -30,14 +34,14 @@ export const uploadDetachedSignature = createAction({
   },
   errorHandlingOptions: transfer.noRetry,
   async run({ auth, propsValue }) {
-    const documentId = id(propsValue.documentId);
-    const fileId = id(propsValue.fileId);
+    const documentId = mayanProps.id(propsValue.documentId);
+    const fileId = mayanProps.id(propsValue.fileId);
     const { body } = transfer.multipart({ file: propsValue.signature, field: 'signature_file' });
-    const data = await request<{ id: number }>(
-      auth.props,
-      `documents/${documentId}/files/${fileId}/signatures/detached/upload/`,
-      { method: 'POST', body, timeout: 120000 }
-    );
-    return { documentId, fileId, signatureId: id(data?.id) };
+    const data = await mayanClient.request<{ id: number }>({
+      auth: auth.props,
+      path: `documents/${documentId}/files/${fileId}/signatures/detached/upload/`,
+      options: { method: 'POST', body, timeout: 120000 },
+    });
+    return { documentId, fileId, signatureId: mayanProps.id(data?.id) };
   },
 });

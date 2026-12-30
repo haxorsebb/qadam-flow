@@ -1,7 +1,7 @@
 import { createAction } from '@aiqadam/qadams-framework';
 import { mayanAuth } from '../auth';
 import { saveImage } from './image';
-import { id, picker } from '../common/props';
+import { mayanProps } from '../common/props';
 import { transfer } from './transfer';
 
 export const pageImages = [pageImage('file'), pageImage('version')];
@@ -15,15 +15,23 @@ function pageImage(kind: 'file' | 'version') {
     description: 'Save one rendered page as a flow file. Map the page ID from a previous step.',
     auth: mayanAuth,
     props: {
-      documentId: picker('Document', 'documents/'),
-      [parent]: picker(kind === 'file' ? 'File' : 'Version', base, ['documentId']),
-      pageId: picker('Page', `${base}{${parent}}/pages/`, ['documentId', parent]),
+      documentId: mayanProps.picker({ label: 'Document', path: 'documents/' }),
+      [parent]: mayanProps.picker({
+        label: kind === 'file' ? 'File' : 'Version',
+        path: base,
+        parentKeys: ['documentId'],
+      }),
+      pageId: mayanProps.picker({
+        label: 'Page',
+        path: `${base}{${parent}}/pages/`,
+        parentKeys: ['documentId', parent],
+      }),
     },
     outputSchema: transfer.downloadSchema,
     async run({ auth, propsValue, files }) {
-      const documentId = id(propsValue.documentId);
-      const parentId = id(propsValue[parent]);
-      const pageId = id(propsValue.pageId);
+      const documentId = mayanProps.id(propsValue.documentId);
+      const parentId = mayanProps.id(propsValue[parent]);
+      const pageId = mayanProps.id(propsValue.pageId);
       const path = `documents/${documentId}/${kind}s/${parentId}/pages/${pageId}/image/`;
       return saveImage({ auth: auth.props, path, files, base: `${kind}-${parentId}-page-${pageId}` });
     },

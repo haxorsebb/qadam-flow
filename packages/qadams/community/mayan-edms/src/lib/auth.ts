@@ -1,5 +1,5 @@
 import { QadamAuth, Property, tryCatch } from '@aiqadam/qadams-framework';
-import { MayanError, request } from './common/client';
+import { MayanError, mayanClient } from './common/client';
 
 export const mayanAuth = QadamAuth.CustomAuth({
   displayName: 'Mayan EDMS connection',
@@ -19,7 +19,7 @@ export const mayanAuth = QadamAuth.CustomAuth({
   },
   validate: async ({ auth }) => {
     const { data, error } = await tryCatch(() =>
-      request<{ id: number; is_active?: boolean }>(auth, 'users/current/')
+      mayanClient.request<{ id: number; is_active?: boolean }>({ auth, path: 'users/current/' })
     );
     if (data && Number.isSafeInteger(data.id) && data.id > 0 && data.is_active !== false)
       return { valid: true };

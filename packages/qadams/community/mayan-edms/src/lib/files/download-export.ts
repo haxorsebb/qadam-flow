@@ -1,7 +1,7 @@
 import { createAction } from '@aiqadam/qadams-framework';
 import { mayanAuth } from '../auth';
-import { request } from '../common/client';
-import { id, picker } from '../common/props';
+import { mayanClient } from '../common/client';
+import { mayanProps } from '../common/props';
 import { transfer } from './transfer';
 
 export const downloadExport = createAction({
@@ -9,14 +9,18 @@ export const downloadExport = createAction({
   displayName: 'Download export',
   description: 'Save a completed file from the Mayan downloads area as a flow file.',
   auth: mayanAuth,
-  props: { downloadId: picker('Completed download', 'downloads/') },
+  props: { downloadId: mayanProps.picker({ label: 'Completed download', path: 'downloads/' }) },
   outputSchema: transfer.downloadSchema,
   async run({ auth, propsValue, files }) {
-    const path = `downloads/${id(propsValue.downloadId)}/`;
-    const info = await request<{ filename: string }>(auth.props, path);
-    const data = await request<Buffer>(auth.props, path + 'download/', {
-      binary: true,
-      timeout: 120000,
+    const path = `downloads/${mayanProps.id(propsValue.downloadId)}/`;
+    const info = await mayanClient.request<{ filename: string }>({ auth: auth.props, path });
+    const data = await mayanClient.request<Buffer>({
+      auth: auth.props,
+      path: path + 'download/',
+      options: {
+        binary: true,
+        timeout: 120000,
+      },
     });
     return transfer.save({ files, data, name: info.filename });
   },

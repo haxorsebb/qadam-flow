@@ -1,7 +1,7 @@
 import { createAction, Property } from '@aiqadam/qadams-framework';
 import { mayanAuth } from '../auth';
-import { send, RequestOptions } from '../common/client';
-import { record } from '../common/props';
+import { RequestOptions, mayanClient } from '../common/client';
+import { mayanProps } from '../common/props';
 import { confirmation } from './operation';
 
 export const customApiCall = createAction({
@@ -53,10 +53,14 @@ export const customApiCall = createAction({
         throw new Error('Use scalar query values.');
       params[key] = String(value);
     }
-    const { status, body: result } = await send<unknown>(auth.props, path, {
-      method,
-      query: params,
-      body: method === 'GET' || method === 'DELETE' ? undefined : body,
+    const { status, body: result } = await mayanClient.send<unknown>({
+      auth: auth.props,
+      path,
+      options: {
+        method,
+        query: params,
+        body: method === 'GET' || method === 'DELETE' ? undefined : body,
+      },
     });
     if (status === 202) return { status: 'accepted', result: result || null };
     return result === '' || result === undefined ? { success: true } : result;
@@ -69,7 +73,7 @@ function isMethod(value: unknown): value is NonNullable<RequestOptions['method']
 
 function checkFields(value: unknown): void {
   if (Array.isArray(value)) value.forEach(checkFields);
-  if (!record(value)) return;
+  if (!mayanProps.record(value)) return;
   for (const [key, child] of Object.entries(value)) {
     if (
       /^(?:__proto__|constructor|prototype|authorization|access_token|refresh_token|key_data|token|password|passphrase|api_key|secret|cookie|headers|_method|method_override|backend_data)$/i.test(

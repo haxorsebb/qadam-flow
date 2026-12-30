@@ -1,7 +1,7 @@
 import { createAction, Property } from '@aiqadam/qadams-framework';
 import { mayanAuth } from '../auth';
-import { request } from '../common/client';
-import { id, picker } from '../common/props';
+import { mayanClient } from '../common/client';
+import { mayanProps } from '../common/props';
 import { transfer } from './transfer';
 
 export const uploadDocument = createAction({
@@ -13,7 +13,7 @@ export const uploadDocument = createAction({
   audience: 'human',
   props: {
     ...transfer.uploadProps,
-    documentTypeId: picker('Document type', 'document_types/'),
+    documentTypeId: mayanProps.picker({ label: 'Document type', path: 'document_types/' }),
     label: Property.ShortText({
       displayName: 'Document label',
       description: 'Leave blank to use the filename.',
@@ -38,18 +38,18 @@ export const uploadDocument = createAction({
       file,
       override: filename,
       fields: {
-        document_type_id: id(documentTypeId),
+        document_type_id: mayanProps.id(documentTypeId),
         immediate_mode: true,
         label,
         description,
         language,
       },
     });
-    const result = await request<{ id?: number } | null>(
-      auth.props,
-      `sources/${id(sourceId)}/actions/document_upload/execute/`,
-      { method: 'POST', body: upload.body, timeout: 120000 }
-    );
+    const result = await mayanClient.request<{ id?: number } | null>({
+      auth: auth.props,
+      path: `sources/${mayanProps.id(sourceId)}/actions/document_upload/execute/`,
+      options: { method: 'POST', body: upload.body, timeout: 120000 },
+    });
     if (!result?.id || !Number.isSafeInteger(result.id) || result.id < 1) {
       throw new Error(
         'The upload returned no document ID. Check Mayan before submitting this file again.'

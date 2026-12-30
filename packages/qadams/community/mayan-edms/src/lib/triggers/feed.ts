@@ -1,6 +1,6 @@
 import { DEDUPE_KEY_PROPERTY, Store, StoreScope, tryCatch } from '@aiqadam/qadams-framework';
-import { Credentials, MayanError, request } from '../common/client';
-import { id } from '../common/props';
+import { Credentials, MayanError, mayanClient } from '../common/client';
+import { mayanProps } from '../common/props';
 
 const PAGE_SIZE = 50;
 const PAGE_LIMIT = 20;
@@ -111,12 +111,16 @@ async function page({
   size = PAGE_SIZE,
 }: Scope & { number: number; size?: number }) {
   const path = documentId ? `objects/documents/document/${documentId}/events/` : 'events/';
-  const response = await request<Page>(auth, path, {
-    query: {
-      page: number,
-      page_size: size,
-      _ordering: '-id',
-      _fields_only: 'id,timestamp,verb,target_content_type,target_object_id',
+  const response = await mayanClient.request<Page>({
+    auth,
+    path,
+    options: {
+      query: {
+        page: number,
+        page_size: size,
+        _ordering: '-id',
+        _fields_only: 'id,timestamp,verb,target_content_type,target_object_id',
+      },
     },
   });
   if (!Array.isArray(response?.results) || !('next' in response)) {
@@ -151,7 +155,7 @@ async function page({
 }
 
 async function checkDocument({ auth, documentId }: Required<Scope>) {
-  const doc = await request<{ id: number }>(auth, `documents/${documentId}/`);
+  const doc = await mayanClient.request<{ id: number }>({ auth, path: `documents/${documentId}/` });
   if (doc.id !== documentId) throw new Error('Mayan returned an unexpected document.');
 }
 
@@ -169,7 +173,7 @@ async function visible({
   async function canRead({ path, expected }: { path: string; expected: number }) {
     if (!permitted.has(path)) {
       budget?.();
-      const { data, error } = await tryCatch(() => request<{ id: number }>(auth, path));
+      const { data, error } = await tryCatch(() => mayanClient.request<{ id: number }>({ auth, path }));
       if (error) {
         if (!(error instanceof MayanError && [403, 404].includes(error.status))) throw error;
         permitted.set(path, false);
@@ -190,7 +194,7 @@ async function visible({
     const document = model === 'documents.document';
     const file = model === 'documents.documentfile';
     const workflow = model === 'document_states.workflowinstance';
-    const target = document || file || workflow ? id(event.target_object_id) : null;
+    const target = document || file || workflow ? mayanProps.id(event.target_object_id) : null;
     const parent = document ? target : documentId;
     if (document && documentId && parent !== documentId) continue;
     if (

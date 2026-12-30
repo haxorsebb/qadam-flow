@@ -1,7 +1,7 @@
 import { createAction, Property } from '@aiqadam/qadams-framework';
 import { mayanAuth } from '../auth';
-import { request } from '../common/client';
-import { id } from '../common/props';
+import { mayanClient } from '../common/client';
+import { mayanProps } from '../common/props';
 import { DocumentState, transfer } from './transfer';
 
 const POLL_INTERVAL_MS = 1500;
@@ -53,15 +53,19 @@ export const waitForDocument = createAction({
     const result = { documentId, sha256, receipt };
     const deadline = Date.now() + timeoutSeconds * 1000;
     while (Date.now() < deadline) {
-      const doc = await request<DocumentState>(auth.props, `documents/${documentId}/`, {
-        timeout: Math.max(1, deadline - Date.now()),
+      const doc = await mayanClient.request<DocumentState>({
+        auth: auth.props,
+        path: `documents/${documentId}/`,
+        options: {
+          timeout: Math.max(1, deadline - Date.now()),
+        },
       });
       if (doc?.id !== documentId) {
         throw new Error(`The response does not identify document ${documentId}.`);
       }
       const file = doc.file_latest;
-      const versionId = doc.version_active ? id(doc.version_active.id) : null;
-      if (file && id(file.id) !== previousFileId && file.checksum) {
+      const versionId = doc.version_active ? mayanProps.id(doc.version_active.id) : null;
+      if (file && mayanProps.id(file.id) !== previousFileId && file.checksum) {
         if (file.checksum !== sha256) {
           throw new Error(
             `The latest file of document ${documentId} differs from the upload. Check concurrent changes before proceeding.`

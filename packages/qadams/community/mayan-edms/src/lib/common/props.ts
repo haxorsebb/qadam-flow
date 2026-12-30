@@ -1,8 +1,10 @@
 import { Property, tryCatch } from '@aiqadam/qadams-framework';
 import { mayanAuth } from '../auth';
-import { MayanError, request } from './client';
+import { MayanError, mayanClient } from './client';
 
-export function id(value: unknown): number {
+export const mayanProps = { resolvePath, picker, id, record };
+
+function id(value: unknown): number {
   if (
     (typeof value !== 'string' && typeof value !== 'number') ||
     !/^[1-9]\d*$/.test(String(value)) ||
@@ -13,20 +15,25 @@ export function id(value: unknown): number {
   return Number(value);
 }
 
-export function record(value: unknown): value is Record<string, unknown> {
+function record(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-export function resolvePath(path: string, values: Record<string, unknown>) {
+function resolvePath({ path, values }: { path: string; values: Record<string, unknown> }) {
   return path.replace(/\{(\w+)\}/g, (_, key: string) => String(id(values[key])));
 }
 
-export function picker<R extends boolean = true>(
-  label: string,
-  path: string,
-  parentKeys: string[] = [],
-  required: R | true = true
-) {
+function picker<R extends boolean = true>({
+  label,
+  path,
+  parentKeys = [],
+  required = true,
+}: {
+  label: string;
+  path: string;
+  parentKeys?: string[];
+  required?: R | true;
+}) {
   return Property.Dropdown({
     displayName: label,
     description:
@@ -44,8 +51,12 @@ export function picker<R extends boolean = true>(
       const page = Number(search.match(/(?:^|\s)#([1-9]\d{0,6})$/)?.[1] ?? 1);
       const term = search.replace(/(?:^|\s)#[1-9]\d{0,6}$/, '').trim();
       const { data, error } = await tryCatch(() =>
-        request<unknown>(auth.props, resolvePath(path, values), {
-          query: { page, page_size: 50, filter_q: term || undefined },
+        mayanClient.request<unknown>({
+          auth: auth.props,
+          path: resolvePath({ path, values }),
+          options: {
+            query: { page, page_size: 50, filter_q: term || undefined },
+          },
         })
       );
       if (error)

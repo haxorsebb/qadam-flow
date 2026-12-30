@@ -3,7 +3,7 @@ import { Action, AppConnectionType, createMockActionContext } from '@aiqadam/qad
 import axios from 'axios';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mayanAuth } from '../src/lib/auth';
-import { apiRoot, fileLimit, request } from '../src/lib/common/client';
+import { fileLimit, mayanClient } from '../src/lib/common/client';
 import { customApiCall } from '../src/lib/actions/custom';
 
 const auth = { baseUrl: 'https://archive.example.org/dms/', token: 'test-token' };
@@ -57,7 +57,7 @@ describe('Mayan connection', () => {
     'https://host/a%2fb',
     'https://host\\other',
   ])('rejects %s', (url) => {
-    expect(() => apiRoot(url)).toThrow(/HTTPS installation/);
+    expect(() => mayanClient.apiRoot(url)).toThrow(/HTTPS installation/);
   });
 
   it.each([301, 302, 307, 308, 400, 401, 403, 404, 409, 500])(
@@ -96,7 +96,9 @@ describe('Mayan connection', () => {
 
   it('never retries an uncertain write or leaks a transport error', async () => {
     const send = vi.spyOn(httpClient, 'sendRequest').mockRejectedValue(new Error(auth.token));
-    await expect(request(auth, 'documents/', { method: 'POST' })).rejects.toThrow(/Verify the result/);
+    await expect(
+      mayanClient.request({ auth, path: 'documents/', options: { method: 'POST' } })
+    ).rejects.toThrow(/Verify the result/);
     expect(send).toHaveBeenCalledTimes(1);
   });
 
@@ -105,7 +107,7 @@ describe('Mayan connection', () => {
       status: 200,
       body: { id: 1, nested: [auth.token] },
     });
-    await expect(request(auth, 'users/current/')).rejects.toThrow(/suppressed/);
+    await expect(mayanClient.request({ auth, path: 'users/current/' })).rejects.toThrow(/suppressed/);
   });
 });
 
@@ -178,7 +180,9 @@ it.each([200, 201, 202])('rejects malformed JSON on HTTP %i through the real SDK
       }),
     })
   );
-  await expect(request(auth, 'documents/', { method: 'POST' })).rejects.toThrow(/Expected JSON/);
+  await expect(
+    mayanClient.request({ auth, path: 'documents/', options: { method: 'POST' } })
+  ).rejects.toThrow(/Expected JSON/);
 });
 it('redacts nested backend configuration before returning results', async () => {
   const create = axios.create.bind(axios);
@@ -194,7 +198,7 @@ it('redacts nested backend configuration before returning results', async () => 
       }),
     })
   );
-  expect(await request(auth, 'sources/')).toEqual({ results: [{ id: 2 }] });
+  expect(await mayanClient.request({ auth, path: 'sources/' })).toEqual({ results: [{ id: 2 }] });
 });
 
 it('refuses reflected credentials in binary responses', async () => {
@@ -202,5 +206,7 @@ it('refuses reflected credentials in binary responses', async () => {
     status: 200,
     body: Buffer.from('Token ' + auth.token),
   });
-  await expect(request(auth, 'downloads/1/download/', { binary: true })).rejects.toThrow(/suppressed/);
+  await expect(
+    mayanClient.request({ auth, path: 'downloads/1/download/', options: { binary: true } })
+  ).rejects.toThrow(/suppressed/);
 });

@@ -6,8 +6,8 @@ import {
   TriggerStrategy,
 } from '@aiqadam/qadams-framework';
 import { mayanAuth } from '../auth';
-import { request } from '../common/client';
-import { id, picker } from '../common/props';
+import { mayanClient } from '../common/client';
+import { mayanProps } from '../common/props';
 import { feed } from './feed';
 
 export function eventTrigger(config: Config) {
@@ -22,7 +22,12 @@ export function eventTrigger(config: Config) {
     });
   }
   if (config.scope !== 'global') {
-    props['documentId'] = picker('Document', 'documents/', [], config.scope === 'document');
+    props['documentId'] = mayanProps.picker({
+      label: 'Document',
+      path: 'documents/',
+      parentKeys: [],
+      required: config.scope === 'document',
+    });
   }
   if (!config.eventTypes) {
     props['eventType'] = eventPicker();
@@ -36,7 +41,7 @@ export function eventTrigger(config: Config) {
     if (global && selected !== undefined && selected !== null && selected !== '') {
       throw new Error('Choose a single document or clear Document to use the global event feed.');
     }
-    const documentId = global ? undefined : id(selected);
+    const documentId = global ? undefined : mayanProps.id(selected);
     const eventTypes = config.eventTypes ?? [validateType(propsValue['eventType'])];
     if (
       global &&
@@ -110,8 +115,12 @@ function eventPicker() {
       const options = [];
       // This catalog contains event definitions only, never archive records.
       for (let page = 1; page <= 10; page++) {
-        const { results, next } = await request<EventCatalog>(auth.props, 'event_types/', {
-          query: { page, page_size: 100 },
+        const { results, next } = await mayanClient.request<EventCatalog>({
+          auth: auth.props,
+          path: 'event_types/',
+          options: {
+            query: { page, page_size: 100 },
+          },
         });
         for (const type of results) {
           options.push({ label: `${type.label} (${type.id})`, value: type.id });

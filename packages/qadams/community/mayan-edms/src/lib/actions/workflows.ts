@@ -1,6 +1,6 @@
 import { Property } from '@aiqadam/qadams-framework';
-import { picker } from '../common/props';
-import { flag, get, list, operation, resource, text } from './operation';
+import { mayanProps } from '../common/props';
+import { catalog } from './operation';
 
 const instances = 'documents/{documentId}/workflow_instances/';
 const instance = instances + '{workflowInstanceId}/';
@@ -11,30 +11,35 @@ const states = template + 'states/';
 const transitions = template + 'transitions/';
 
 export const workflowOperations = [
-  operation(
-    'launch_workflow',
-    'Launch Workflow',
-    'POST',
-    instances + 'launch/',
-    {
-      workflow_template_id: picker('Workflow template', templates),
+  catalog.operation({
+    name: 'launch_workflow',
+    displayName: 'Launch Workflow',
+    method: 'POST',
+    path: instances + 'launch/',
+    fields: {
+      workflow_template_id: mayanProps.picker({ label: 'Workflow template', path: templates }),
     },
-    'Start the selected workflow template on this document.'
-  ),
-  list('workflow_instances', 'Document Workflows', instances),
-  get('workflow_instance', 'Document Workflow', instance),
-  list('transitions', 'Available Transitions', history + 'transitions/'),
-  operation(
-    'transition_workflow',
-    'Transition Workflow',
-    'POST',
-    history,
-    {
-      transition_id: picker('Available transition', history + 'transitions/', [
-        'documentId',
-        'workflowInstanceId',
-      ]),
-      comment: text('Comment', false),
+    description: 'Start the selected workflow template on this document.',
+  }),
+  catalog.list({ name: 'workflow_instances', displayName: 'Document Workflows', path: instances }),
+  catalog.get({ name: 'workflow_instance', displayName: 'Document Workflow', path: instance }),
+  catalog.list({
+    name: 'transitions',
+    displayName: 'Available Transitions',
+    path: history + 'transitions/',
+  }),
+  catalog.operation({
+    name: 'transition_workflow',
+    displayName: 'Transition Workflow',
+    method: 'POST',
+    path: history,
+    fields: {
+      transition_id: mayanProps.picker({
+        label: 'Available transition',
+        path: history + 'transitions/',
+        parentKeys: ['documentId', 'workflowInstanceId'],
+      }),
+      comment: catalog.text({ displayName: 'Comment', required: false }),
       extra_data: Property.Json({
         displayName: 'Transition fields',
         description:
@@ -42,67 +47,125 @@ export const workflowOperations = [
         required: false,
       }),
     },
-    'Move the document to a new workflow state using an available transition.'
-  ),
-  list('workflow_history', 'Workflow History', history),
-  get('workflow_log_entry', 'Workflow History Entry', history + '{entryId}/'),
-  operation('delete_workflow_instance', 'Delete Workflow Instance', 'DELETE', instance),
-  list('workflow_documents', 'Workflow Documents', template + 'documents/'),
-  list('state_documents', 'Documents in State', states + '{stateId}/documents/'),
-  list('workflow_types', 'Workflow Document Types', template + 'document_types/'),
-  list('transition_fields', 'Transition Fields', transitions + '{transitionId}/fields/'),
-  list('transition_triggers', 'Transition Event Triggers', transitions + '{transitionId}/triggers/'),
-  list('state_actions', 'State Actions', states + '{stateId}/actions/'),
-  list('escalations', 'State Escalations', states + '{stateId}/escalations/'),
-  ...resource({
+    description: 'Move the document to a new workflow state using an available transition.',
+  }),
+  catalog.list({ name: 'workflow_history', displayName: 'Workflow History', path: history }),
+  catalog.get({
+    name: 'workflow_log_entry',
+    displayName: 'Workflow History Entry',
+    path: history + '{entryId}/',
+  }),
+  catalog.operation({
+    name: 'delete_workflow_instance',
+    displayName: 'Delete Workflow Instance',
+    method: 'DELETE',
+    path: instance,
+  }),
+  catalog.list({
+    name: 'workflow_documents',
+    displayName: 'Workflow Documents',
+    path: template + 'documents/',
+  }),
+  catalog.list({
+    name: 'state_documents',
+    displayName: 'Documents in State',
+    path: states + '{stateId}/documents/',
+  }),
+  catalog.list({
+    name: 'workflow_types',
+    displayName: 'Workflow Document Types',
+    path: template + 'document_types/',
+  }),
+  catalog.list({
+    name: 'transition_fields',
+    displayName: 'Transition Fields',
+    path: transitions + '{transitionId}/fields/',
+  }),
+  catalog.list({
+    name: 'transition_triggers',
+    displayName: 'Transition Event Triggers',
+    path: transitions + '{transitionId}/triggers/',
+  }),
+  catalog.list({
+    name: 'state_actions',
+    displayName: 'State Actions',
+    path: states + '{stateId}/actions/',
+  }),
+  catalog.list({
+    name: 'escalations',
+    displayName: 'State Escalations',
+    path: states + '{stateId}/escalations/',
+  }),
+  ...catalog.resource({
     name: 'workflow_template',
     label: 'Workflow Template',
     path: templates,
     key: 'templateId',
     fields: {
-      label: text('Label'),
-      internal_name: text('Internal name'),
-      auto_launch: flag('Launch automatically'),
-      ignore_completed: flag('Ignore completed instances'),
+      label: catalog.text({ displayName: 'Label' }),
+      internal_name: catalog.text({ displayName: 'Internal name' }),
+      auto_launch: catalog.flag({ displayName: 'Launch automatically' }),
+      ignore_completed: catalog.flag({ displayName: 'Ignore completed instances' }),
     },
   }),
-  ...resource({
+  ...catalog.resource({
     name: 'workflow_state',
     label: 'Workflow State',
     path: states,
     key: 'stateId',
     fields: {
-      label: text('Label'),
-      initial: flag('Initial state'),
-      final: flag('Final state'),
+      label: catalog.text({ displayName: 'Label' }),
+      initial: catalog.flag({ displayName: 'Initial state' }),
+      final: catalog.flag({ displayName: 'Final state' }),
     },
   }),
-  ...resource({
+  ...catalog.resource({
     name: 'template_transition',
     label: 'Template Transition',
     path: transitions,
     key: 'transitionId',
     fields: {
-      label: text('Label'),
-      origin_state_id: picker('From state', states, ['templateId']),
-      destination_state_id: picker('To state', states, ['templateId']),
-      condition: text('Condition', false),
+      label: catalog.text({ displayName: 'Label' }),
+      origin_state_id: mayanProps.picker({
+        label: 'From state',
+        path: states,
+        parentKeys: ['templateId'],
+      }),
+      destination_state_id: mayanProps.picker({
+        label: 'To state',
+        path: states,
+        parentKeys: ['templateId'],
+      }),
+      condition: catalog.text({ displayName: 'Condition', required: false }),
     },
   }),
 ];
 
 export const eventOperations = [
-  list('event_types', 'Event Types', 'event_types/'),
-  list('events', 'Global Events', 'events/'),
-  list('document_events', 'Document Events', 'objects/documents/document/{documentId}/events/'),
-  list('notifications', 'Notifications', 'notifications/'),
-  get('notification', 'Notification', 'notifications/{notificationId}/'),
-  operation(
-    'mark_notification',
-    'Mark Notification Read or Unread',
-    'PATCH',
-    'notifications/{notificationId}/',
-    { read: flag('Read', true) }
-  ),
-  operation('delete_notification', 'Delete Notification', 'DELETE', 'notifications/{notificationId}/'),
+  catalog.list({ name: 'event_types', displayName: 'Event Types', path: 'event_types/' }),
+  catalog.list({ name: 'events', displayName: 'Global Events', path: 'events/' }),
+  catalog.list({
+    name: 'document_events',
+    displayName: 'Document Events',
+    path: 'objects/documents/document/{documentId}/events/',
+  }),
+  catalog.list({ name: 'notifications', displayName: 'Notifications', path: 'notifications/' }),
+  catalog.get({
+    name: 'notification',
+    displayName: 'Notification',
+    path: 'notifications/{notificationId}/',
+  }),
+  catalog.operation({
+    name: 'mark_notification',
+    displayName: 'Mark Notification Read or Unread',
+    method: 'PATCH',
+    path: 'notifications/{notificationId}/',
+    fields: { read: catalog.flag({ displayName: 'Read', required: true }) },
+  }),
+  catalog.operation({
+    name: 'delete_notification',
+    displayName: 'Delete Notification',
+    method: 'DELETE',
+    path: 'notifications/{notificationId}/',
+  }),
 ];

@@ -1,8 +1,8 @@
 import { createAction, Property } from '@aiqadam/qadams-framework';
 import { mayanAuth } from '../auth';
-import { request } from '../common/client';
-import { record } from '../common/props';
-import { asPage, pageFields, pagination, text } from './operation';
+import { mayanClient } from '../common/client';
+import { mayanProps } from '../common/props';
+import { pageFields, catalog } from './operation';
 
 export const model = 'documents.documentsearchresult/';
 export const searchActions = [
@@ -12,13 +12,24 @@ export const searchActions = [
     displayName: 'Search Documents',
     description: 'Find documents by a word or phrase across the fields indexed by Mayan.',
     props: {
-      q: text('Search text', true, 'Enter a word or put a phrase in double quotes.'),
+      q: catalog.text({
+        displayName: 'Search text',
+        required: true,
+        description: 'Enter a word or put a phrase in double quotes.',
+      }),
       ...pageFields,
     },
     async run({ auth, propsValue }) {
-      const query = { ...pagination(propsValue), q: (propsValue.q ?? '').trim() };
+      const query = { ...catalog.pagination(propsValue), q: (propsValue.q ?? '').trim() };
       if (!query.q) throw new Error('Enter search text.');
-      return asPage(await request(auth.props, 'search/' + model, { query }), query.page);
+      return catalog.asPage({
+        raw: await mayanClient.request({
+          auth: auth.props,
+          path: 'search/' + model,
+          options: { query },
+        }),
+        page: query.page,
+      });
     },
   }),
   createAction({
@@ -29,8 +40,15 @@ export const searchActions = [
       'Search specific Mayan fields. Use Get Document Search Fields to find additional field names.',
     props: { ...criteria(), ...pageFields },
     async run({ auth, propsValue }) {
-      const query = { ...filters(propsValue), ...pagination(propsValue) };
-      return asPage(await request(auth.props, 'search/advanced/' + model, { query }), query.page);
+      const query = { ...filters(propsValue), ...catalog.pagination(propsValue) };
+      return catalog.asPage({
+        raw: await mayanClient.request({
+          auth: auth.props,
+          path: 'search/advanced/' + model,
+          options: { query },
+        }),
+        page: query.page,
+      });
     },
   }),
   createAction({
@@ -45,9 +63,13 @@ export const searchActions = [
       continueOnFailure: { defaultValue: false },
     },
     async run({ auth, propsValue }) {
-      return request(auth.props, 'saved_resultsets/' + model, {
-        method: 'POST',
-        query: filters(propsValue),
+      return mayanClient.request({
+        auth: auth.props,
+        path: 'saved_resultsets/' + model,
+        options: {
+          method: 'POST',
+          query: filters(propsValue),
+        },
       });
     },
   }),
@@ -55,8 +77,8 @@ export const searchActions = [
 
 function criteria() {
   return {
-    label: text('Document label', false),
-    description: text('Description contains', false),
+    label: catalog.text({ displayName: 'Document label', required: false }),
+    description: catalog.text({ displayName: 'Description contains', required: false }),
     fields: Property.Object({
       displayName: 'Other search fields',
       required: false,
@@ -77,7 +99,7 @@ function filters(values: Record<string, unknown>) {
   for (const [key, value] of Object.entries({
     label: values['label'],
     description: values['description'],
-    ...(record(extra) ? extra : {}),
+    ...(mayanProps.record(extra) ? extra : {}),
   })) {
     if (value === undefined || value === '') continue;
     if (

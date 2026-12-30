@@ -9,7 +9,7 @@ import {
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mayanEdms } from '../src';
 import { MayanError } from '../src/lib/common/client';
-import { id, record } from '../src/lib/common/props';
+import { mayanProps } from '../src/lib/common/props';
 import { triggers } from '../src/lib/triggers';
 
 function polling(name: string) {
@@ -301,11 +301,11 @@ describe('Mayan event feeds', () => {
 it.runIf(process.env['MAYAN_TRIGGER_FIXTURES'] === '1')(
   'stock Mayan: scoped tag event → transition → workflow event',
   async () => {
-    const documentId = id(process.env['MAYAN_DOCUMENT_ID']);
-    const otherDocumentId = id(process.env['MAYAN_OTHER_DOCUMENT_ID']);
-    const tag = id(process.env['MAYAN_TAG_ID']);
-    const workflowTemplateId = id(process.env['MAYAN_WORKFLOW_TEMPLATE_ID']);
-    const transitionId = id(process.env['MAYAN_TRANSITION_ID']);
+    const documentId = mayanProps.id(process.env['MAYAN_DOCUMENT_ID']);
+    const otherDocumentId = mayanProps.id(process.env['MAYAN_OTHER_DOCUMENT_ID']);
+    const tag = mayanProps.id(process.env['MAYAN_TAG_ID']);
+    const workflowTemplateId = mayanProps.id(process.env['MAYAN_WORKFLOW_TEMPLATE_ID']);
+    const transitionId = mayanProps.id(process.env['MAYAN_TRANSITION_ID']);
     const baseUrl = process.env['MAYAN_URL'];
     const token = process.env['MAYAN_TOKEN'];
     const restrictedToken = process.env['MAYAN_RESTRICTED_TOKEN'];
@@ -344,13 +344,13 @@ it.runIf(process.env['MAYAN_TRIGGER_FIXTURES'] === '1')(
     );
     await run('launch_workflow', { workflow_template_id: workflowTemplateId });
     const result = await run('list_workflow_instances');
-    if (!record(result) || !Array.isArray(result['results']))
+    if (!mayanProps.record(result) || !Array.isArray(result['results']))
       throw new Error('Expected a page of workflow instances.');
-    const instance = result['results'].filter(record).find((row) => {
+    const instance = result['results'].filter(mayanProps.record).find((row) => {
       const template = row['workflow_template'];
-      return record(template) && template['id'] === workflowTemplateId;
+      return mayanProps.record(template) && template['id'] === workflowTemplateId;
     });
-    const workflowInstanceId = id(instance?.['id']);
+    const workflowInstanceId = mayanProps.id(instance?.['id']);
     expect(await run('list_transitions', { workflowInstanceId })).toMatchObject({
       results: expect.arrayContaining([expect.objectContaining({ id: transitionId })]),
     });
@@ -380,7 +380,7 @@ it.runIf(process.env['MAYAN_TRIGGER_FIXTURES'] === '1')(
 async function awaitEvent(poll: () => Promise<unknown[]>) {
   for (let attempt = 0; attempt < 30; attempt++) {
     const rows = await poll();
-    if (rows.length === 1 && record(rows[0])) return rows[0];
+    if (rows.length === 1 && mayanProps.record(rows[0])) return rows[0];
     if (rows.length) throw new Error('Expected a single new fixture event.');
     await new Promise((resolve) => setTimeout(resolve, 750));
   }

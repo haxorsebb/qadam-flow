@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs';
 import { httpClient } from '@aiqadam/qadams-common';
 import { Action, ApFile, AppConnectionType, createMockActionContext } from '@aiqadam/qadams-framework';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fileLimit, request } from '../src/lib/common/client';
-import { id, record } from '../src/lib/common/props';
+import { fileLimit, mayanClient } from '../src/lib/common/client';
+import { mayanProps } from '../src/lib/common/props';
 import { fileActions } from '../src/lib/files';
 
 const baseUrl = 'https://archive.example.org/dms';
@@ -357,15 +357,15 @@ it.runIf(process.env['MAYAN_TEST_FILE_TRANSFERS'] === '1')(
       return value;
     };
     const credentials = { baseUrl: required('MAYAN_URL'), token: required('MAYAN_TOKEN') };
-    const sourceId = id(required('MAYAN_TEST_SOURCE_ID'));
-    const documentTypeId = id(required('MAYAN_TEST_DOCUMENT_TYPE_ID'));
+    const sourceId = mayanProps.id(required('MAYAN_TEST_SOURCE_ID'));
+    const documentTypeId = mayanProps.id(required('MAYAN_TEST_DOCUMENT_TYPE_ID'));
     const pdf = readFileSync(required('MAYAN_TEST_PDF'));
     expect(pdf.toString('ascii', 0, 4)).toBe('%PDF');
     const label = 'qadam-' + randomUUID();
     const file = new ApFile(label + '.pdf', pdf);
     const execute = async (name: string, input: Record<string, unknown>) => {
       const output = await run(name, input, credentials);
-      if (!record(output)) throw new Error('Unexpected response for ' + name);
+      if (!mayanProps.record(output)) throw new Error('Unexpected response for ' + name);
       return output;
     };
     const wait = async (submission: Record<string, unknown>) => {
@@ -375,17 +375,17 @@ it.runIf(process.env['MAYAN_TEST_FILE_TRANSFERS'] === '1')(
         timeoutSeconds: 60,
       });
       expect(result['status']).toBe('ready');
-      return { fileId: id(result['fileId']), versionId: id(result['versionId']) };
+      return { fileId: mayanProps.id(result['fileId']), versionId: mayanProps.id(result['versionId']) };
     };
     const submission = await execute('upload_document', { sourceId, documentTypeId, file, label });
-    const documentId = id(submission['documentId']);
+    const documentId = mayanProps.id(submission['documentId']);
     const { fileId, versionId } = await wait(submission);
     await execute('download_document_file', { documentId, fileId });
     expect(files.write.mock.lastCall?.[0].data.equals(pdf)).toBe(true);
-    const document = await request<{
+    const document = await mayanClient.request<{
       file_latest: { pages_first: { id: number } };
       version_active: { pages_first: { id: number } };
-    }>(credentials, `documents/${documentId}/`);
+    }>({ auth: credentials, path: `documents/${documentId}/` });
     for (const [kind, pageId] of Object.entries({
       file: document.file_latest.pages_first.id,
       version: document.version_active.pages_first.id,
@@ -401,10 +401,10 @@ it.runIf(process.env['MAYAN_TEST_FILE_TRANSFERS'] === '1')(
     await execute('export_document_version', { documentId, versionId });
     const downloadId = await vi.waitFor(
       async () => {
-        const downloads = await request<{ results: { filename: string; id: number }[] }>(
-          credentials,
-          'downloads/'
-        );
+        const downloads = await mayanClient.request<{ results: { filename: string; id: number }[] }>({
+          auth: credentials,
+          path: 'downloads/',
+        });
         const match = downloads.results.find((entry) => entry.filename.startsWith(label));
         if (!match) throw new Error('The PDF export is not yet available.');
         return match.id;

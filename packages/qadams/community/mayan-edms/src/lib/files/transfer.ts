@@ -1,11 +1,11 @@
 import { createHash } from 'node:crypto';
 import { ApFile, FilesService, OutputSchema, Property } from '@aiqadam/qadams-framework';
 import { fileLimit } from '../common/client';
-import { id, picker } from '../common/props';
+import { mayanProps } from '../common/props';
 
 export const transfer = {
   uploadProps: {
-    sourceId: picker('Upload source', 'sources/'),
+    sourceId: mayanProps.picker({ label: 'Upload source', path: 'sources/' }),
     file: Property.File({
       displayName: 'File',
       description:
@@ -133,10 +133,10 @@ function readReceipt(receipt: string) {
   }
   const [, document, digest, previousFile, previousVersion, mode] = receipt.split(':');
   return {
-    documentId: id(document),
+    documentId: mayanProps.id(document),
     sha256: digest,
-    previousFileId: previousFile === '0' ? null : id(previousFile),
-    previousVersionId: previousVersion === '0' ? null : id(previousVersion),
+    previousFileId: previousFile === '0' ? null : mayanProps.id(previousFile),
+    previousVersionId: previousVersion === '0' ? null : mayanProps.id(previousVersion),
     mode,
   };
 }

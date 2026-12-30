@@ -15,7 +15,9 @@ export class MayanError extends Error {
 const invalidJson = Symbol('invalid JSON');
 export const fileLimit = 64 * 1024 * 1024;
 
-export function apiRoot(baseUrl: string) {
+export const mayanClient = { request, send, apiRoot };
+
+function apiRoot(baseUrl: string) {
   const { data: url } = tryCatchSync(() => new URL(baseUrl));
   if (
     !url ||
@@ -34,15 +36,11 @@ export function apiRoot(baseUrl: string) {
   return url.href.replace(/\/$/, '') + '/api/v4/';
 }
 
-export async function request<T>(
-  auth: Credentials,
-  path: string,
-  options: RequestOptions = {}
-): Promise<T> {
-  return (await send<T>(auth, path, options)).body;
+async function request<T>({ auth, path, options = {} }: RequestParameters): Promise<T> {
+  return (await send<T>({ auth, path, options })).body;
 }
 
-export async function send<T>(auth: Credentials, path: string, options: RequestOptions = {}) {
+async function send<T>({ auth, path, options = {} }: RequestParameters) {
   const root = apiRoot(auth.baseUrl);
   if (typeof auth.token !== 'string' || !/^[\w.-]{8,256}$/.test(auth.token)) {
     throw new MayanError(0, 'Supply only the Mayan token, without an authorization prefix.');
@@ -153,7 +151,7 @@ export async function send<T>(auth: Credentials, path: string, options: RequestO
       }
       return { status, body };
     }
-    const delay = retryDelay(headers?.['retry-after'], attempt);
+    const delay = retryDelay({ value: headers?.['retry-after'], attempt });
     if (
       method === 'GET' &&
       [429, 502, 503, 504].includes(status) &&
@@ -164,18 +162,18 @@ export async function send<T>(auth: Credentials, path: string, options: RequestO
       await new Promise((resolve) => setTimeout(resolve, delay));
       continue;
     }
-    throw new MayanError(status, 'Mayan HTTP ' + status + '. ' + errorHint(status, delay));
+    throw new MayanError(status, 'Mayan HTTP ' + status + '. ' + errorHint({ status, delay }));
   }
 }
 
-function retryDelay(value: string | string[] | undefined, attempt: number) {
+function retryDelay({ value, attempt }: { value: string | string[] | undefined; attempt: number }) {
   const header = Array.isArray(value) ? value[0] : value;
   if (header && /^\d+$/.test(header)) return Number(header) * 1000;
   if (header && Number.isFinite(Date.parse(header))) return Math.max(0, Date.parse(header) - Date.now());
   return 300 * 2 ** attempt;
 }
 
-function errorHint(status: number, delay: number) {
+function errorHint({ status, delay }: { status: number; delay: number }) {
   if (status >= 300 && status < 400)
     return 'Redirect refused. Use the canonical HTTPS installation URL.';
   if (status === 401) return 'Check the API token and account status.';
@@ -196,3 +194,5 @@ export type RequestOptions = {
   timeout?: number;
   query?: Record<string, string | number | boolean | undefined>;
 };
+
+type RequestParameters = { auth: Credentials; path: string; options?: RequestOptions };

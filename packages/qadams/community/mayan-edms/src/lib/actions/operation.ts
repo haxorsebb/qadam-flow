@@ -1,7 +1,7 @@
 import { createAction, InputPropertyMap, Property } from '@aiqadam/qadams-framework';
 import { mayanAuth } from '../auth';
-import { send, RequestOptions } from '../common/client';
-import { id, picker, record, resolvePath } from '../common/props';
+import { RequestOptions, mayanClient } from '../common/client';
+import { mayanProps } from '../common/props';
 
 export const pageFields = {
   page: Property.Number({ displayName: 'Page', defaultValue: 1, required: false }),
@@ -20,15 +20,28 @@ export const confirmation = Property.Checkbox({
   defaultValue: false,
 });
 
-export function pagination(values: Record<string, unknown>) {
-  const page = id(values['page'] ?? 1);
-  const page_size = id(values['pageSize'] ?? 25);
+export const catalog = {
+  pagination,
+  asPage,
+  text,
+  flag,
+  count,
+  operation,
+  list,
+  get,
+  resource,
+  actionFor,
+};
+
+function pagination(values: Record<string, unknown>) {
+  const page = mayanProps.id(values['page'] ?? 1);
+  const page_size = mayanProps.id(values['pageSize'] ?? 25);
   if (page_size > 100) throw new Error('Choose a page size between 1 and 100.');
   return { page, page_size };
 }
 
-export function asPage(raw: unknown, page: number) {
-  const data = record(raw) ? raw : {};
+function asPage({ raw, page }: { raw: unknown; page: number }) {
+  const data = mayanProps.record(raw) ? raw : {};
   const results = Array.isArray(raw) ? raw : data['results'];
   if (!Array.isArray(results)) throw new Error('Mayan did not return a list for this resource.');
   return {
@@ -39,10 +52,18 @@ export function asPage(raw: unknown, page: number) {
   };
 }
 
-export function text(displayName: string, required = true, description?: string) {
+function text({
+  displayName,
+  required = true,
+  description,
+}: {
+  displayName: string;
+  required?: boolean;
+  description?: string;
+}) {
   return Property.ShortText({ displayName, required, description });
 }
-export function flag(displayName: string, required = false) {
+function flag({ displayName, required = false }: FieldOptions) {
   // The editor initializes even untouched checkboxes to false. An unset
   // optional dropdown must leave the existing value or server default alone.
   if (required) return Property.Checkbox({ displayName, required: true });
@@ -57,28 +78,31 @@ export function flag(displayName: string, required = false) {
     },
   });
 }
-export function count(displayName: string, required = true) {
+function count({ displayName, required = true }: FieldOptions) {
   return Property.Number({ displayName, required });
 }
 
-export function operation(
-  name: string,
-  displayName: string,
-  method: Method,
-  path: string,
-  fields: InputPropertyMap = {},
-  description?: string
-): Operation {
+function operation({
+  name,
+  displayName,
+  method,
+  path,
+  fields = {},
+  description,
+}: Omit<Operation, 'fields' | 'paged' | 'admin'> & { fields?: InputPropertyMap }): Operation {
   return { name, displayName, method, path, fields, description };
 }
-export function list(name: string, displayName: string, path: string): Operation {
-  return { ...operation('list_' + name, 'List ' + displayName, 'GET', path), paged: true };
+function list({ name, displayName, path }: Route): Operation {
+  return {
+    ...operation({ name: 'list_' + name, displayName: 'List ' + displayName, method: 'GET', path }),
+    paged: true,
+  };
 }
-export function get(name: string, displayName: string, path: string) {
-  return operation('get_' + name, 'Get ' + displayName, 'GET', path);
+function get({ name, displayName, path }: Route) {
+  return operation({ name: 'get_' + name, displayName: 'Get ' + displayName, method: 'GET', path });
 }
 
-export function resource(r: Resource): Operation[] {
+function resource(r: Resource): Operation[] {
   const {
     name,
     label,
@@ -91,36 +115,56 @@ export function resource(r: Resource): Operation[] {
     readOnly,
   } = r;
   const detail = path + '{' + key + '}/';
-  const actions = [list(many, plural, path), get(name, label, detail)];
+  const actions = [
+    list({ name: many, displayName: plural, path }),
+    get({ name, displayName: label, path: detail }),
+  ];
   if (readOnly) return actions;
   const updates = editable ?? fields;
   return [
     ...actions,
-    ...(fields ? [operation('create_' + name, 'Create ' + label, 'POST', path, fields)] : []),
-    ...(updates
+    ...(fields
       ? [
-          operation(
-            'update_' + name,
-            'Update ' + label,
-            'PATCH',
-            detail,
-            Object.fromEntries(Object.entries(updates).map(([k, v]) => [k, { ...v, required: false }])),
-            'Change only the specified fields. Leave other fields unmapped.'
-          ),
+          operation({
+            name: 'create_' + name,
+            displayName: 'Create ' + label,
+            method: 'POST',
+            path,
+            fields,
+          }),
         ]
       : []),
-    operation('delete_' + name, 'Delete ' + label, 'DELETE', detail),
+    ...(updates
+      ? [
+          operation({
+            name: 'update_' + name,
+            displayName: 'Update ' + label,
+            method: 'PATCH',
+            path: detail,
+            fields: Object.fromEntries(
+              Object.entries(updates).map(([k, v]) => [k, { ...v, required: false }])
+            ),
+            description: 'Change only the specified fields. Leave other fields unmapped.',
+          }),
+        ]
+      : []),
+    operation({
+      name: 'delete_' + name,
+      displayName: 'Delete ' + label,
+      method: 'DELETE',
+      path: detail,
+    }),
   ];
 }
 
-export function actionFor(op: Operation) {
+function actionFor(op: Operation) {
   const { name, method, path, displayName, fields, paged } = op;
   const params = Object.fromEntries(
     Array.from(path.matchAll(/\{(\w+)\}/g), (m) => {
       const key = m[1];
       const parent = key === 'documentId' ? 'documents/' : path.slice(0, m.index);
       const refresh = Array.from(parent.matchAll(/\{(\w+)\}/g), (r) => r[1]);
-      return [key, picker(idLabel(key), parent, refresh)];
+      return [key, mayanProps.picker({ label: idLabel(key), path: parent, parentKeys: refresh })];
     })
   );
   const deleteOp = method === 'DELETE';
@@ -167,7 +211,7 @@ export function actionFor(op: Operation) {
         }
         // A transition form is a JSON object in the editor, but a JSON-encoded text field in Mayan.
         if (k === 'extra_data') {
-          if (!record(value)) throw new Error('Transition fields must be a JSON object.');
+          if (!mayanProps.record(value)) throw new Error('Transition fields must be a JSON object.');
           payload[k] = JSON.stringify(value);
         } else payload[k] = value;
       }
@@ -175,15 +219,21 @@ export function actionFor(op: Operation) {
         throw new Error('Choose at least one field to update.');
       const query = paged ? pagination(values) : undefined;
       const body = method === 'GET' || deleteOp ? undefined : payload;
-      const { status, body: result } = await send<unknown>(auth.props, resolvePath(path, values), {
-        method,
-        body,
-        query,
+      const { status, body: result } = await mayanClient.send<unknown>({
+        auth: auth.props,
+        path: mayanProps.resolvePath({ path, values }),
+        options: {
+          method,
+          body,
+          query,
+        },
       });
-      if (query) return asPage(result, query.page);
-      const ids = Object.fromEntries(Object.keys(params).map((k) => [k, id(values[k])]));
+      if (query) return asPage({ raw: result, page: query.page });
+      const ids = Object.fromEntries(Object.keys(params).map((k) => [k, mayanProps.id(values[k])]));
       if (status === 202) return { ...ids, status: 'accepted', result: result || null };
-      return record(result) ? { ...result, ...ids } : { ...ids, success: true, result: result || null };
+      return mayanProps.record(result)
+        ? { ...result, ...ids }
+        : { ...ids, success: true, result: result || null };
     },
   });
 }
@@ -218,3 +268,6 @@ type Resource = {
   editable?: InputPropertyMap;
   readOnly?: boolean;
 };
+
+type Route = Pick<Operation, 'name' | 'displayName' | 'path'>;
+type FieldOptions = { displayName: string; required?: boolean };

@@ -1,5 +1,5 @@
 import { FilesService, tryCatch } from '@aiqadam/qadams-framework';
-import { Credentials, MayanError, request } from '../common/client';
+import { Credentials, MayanError, mayanClient } from '../common/client';
 import { transfer } from './transfer';
 
 export async function saveImage({
@@ -23,9 +23,13 @@ async function render({ auth, path }: { auth: Credentials; path: string }) {
   const deadline = Date.now() + 120000;
   for (let attempt = 0; ; attempt++) {
     const { data, error } = await tryCatch(() =>
-      request<Buffer>(auth, path, {
-        binary: true,
-        timeout: Math.max(1, deadline - Date.now()),
+      mayanClient.request<Buffer>({
+        auth,
+        path,
+        options: {
+          binary: true,
+          timeout: Math.max(1, deadline - Date.now()),
+        },
       })
     );
     if (!error) return data;

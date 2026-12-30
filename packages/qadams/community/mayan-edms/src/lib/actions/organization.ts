@@ -1,5 +1,5 @@
-import { picker } from '../common/props';
-import { flag, get, list, operation, resource, text } from './operation';
+import { mayanProps } from '../common/props';
+import { catalog } from './operation';
 
 const doc = 'documents/{documentId}/';
 const metadata = doc + 'metadata/';
@@ -7,99 +7,174 @@ const cabinet = 'cabinets/{cabinetId}/documents/';
 const type = 'document_types/{documentTypeId}/';
 const links = doc + 'resolved_smart_links/';
 const index = 'index_instances/{indexId}/nodes/';
-const tag = { tag: picker('Tag', 'tags/') };
-const document = { document: picker('Document', 'documents/') };
-const metadataType = picker('Metadata type', 'metadata_types/');
-const label = text('Label');
-const value = text('Metadata value');
+const tag = { tag: mayanProps.picker({ label: 'Tag', path: 'tags/' }) };
+const document = { document: mayanProps.picker({ label: 'Document', path: 'documents/' }) };
+const metadataType = mayanProps.picker({ label: 'Metadata type', path: 'metadata_types/' });
+const label = catalog.text({ displayName: 'Label' });
+const value = catalog.text({ displayName: 'Metadata value' });
 
 export const organizationOperations = [
-  list('document_tags', 'Document Tags', doc + 'tags/'),
-  list('tag_documents', 'Tagged Documents', 'tags/{tagId}/documents/'),
-  operation('attach_tag', 'Attach Tag', 'POST', doc + 'tags/attach/', tag),
-  operation('remove_tag', 'Remove Tag', 'POST', doc + 'tags/remove/', tag),
-  ...resource({
+  catalog.list({ name: 'document_tags', displayName: 'Document Tags', path: doc + 'tags/' }),
+  catalog.list({
+    name: 'tag_documents',
+    displayName: 'Tagged Documents',
+    path: 'tags/{tagId}/documents/',
+  }),
+  catalog.operation({
+    name: 'attach_tag',
+    displayName: 'Attach Tag',
+    method: 'POST',
+    path: doc + 'tags/attach/',
+    fields: tag,
+  }),
+  catalog.operation({
+    name: 'remove_tag',
+    displayName: 'Remove Tag',
+    method: 'POST',
+    path: doc + 'tags/remove/',
+    fields: tag,
+  }),
+  ...catalog.resource({
     name: 'tag',
     label: 'Tag',
     key: 'tagId',
     path: 'tags/',
     fields: {
       label,
-      color: text('Color', true, 'Enter a six-digit hex color including #, for example #006699.'),
+      color: catalog.text({
+        displayName: 'Color',
+        required: true,
+        description: 'Enter a six-digit hex color including #, for example #006699.',
+      }),
     },
   }),
-  list('document_cabinets', 'Document Cabinets', doc + 'cabinets/'),
-  list('cabinet_documents', 'Cabinet Documents', cabinet),
-  operation('add_to_cabinet', 'Add Document to Cabinet', 'POST', cabinet + 'add/', document),
-  operation(
-    'remove_from_cabinet',
-    'Remove Document from Cabinet',
-    'POST',
-    cabinet + 'remove/',
-    document
-  ),
-  ...resource({
+  catalog.list({ name: 'document_cabinets', displayName: 'Document Cabinets', path: doc + 'cabinets/' }),
+  catalog.list({ name: 'cabinet_documents', displayName: 'Cabinet Documents', path: cabinet }),
+  catalog.operation({
+    name: 'add_to_cabinet',
+    displayName: 'Add Document to Cabinet',
+    method: 'POST',
+    path: cabinet + 'add/',
+    fields: document,
+  }),
+  catalog.operation({
+    name: 'remove_from_cabinet',
+    displayName: 'Remove Document from Cabinet',
+    method: 'POST',
+    path: cabinet + 'remove/',
+    fields: document,
+  }),
+  ...catalog.resource({
     name: 'cabinet',
     label: 'Cabinet',
     key: 'cabinetId',
     path: 'cabinets/',
-    fields: { label, parent: picker('Parent cabinet', 'cabinets/', [], false) },
+    fields: {
+      label,
+      parent: mayanProps.picker({
+        label: 'Parent cabinet',
+        path: 'cabinets/',
+        parentKeys: [],
+        required: false,
+      }),
+    },
   }),
-  list('metadata', 'Document Metadata', metadata),
-  get('metadata', 'Document Metadata Value', metadata + '{metadataId}/'),
-  operation('add_metadata', 'Add Document Metadata', 'POST', metadata, {
-    metadata_type_id: metadataType,
-    value,
+  catalog.list({ name: 'metadata', displayName: 'Document Metadata', path: metadata }),
+  catalog.get({
+    name: 'metadata',
+    displayName: 'Document Metadata Value',
+    path: metadata + '{metadataId}/',
   }),
-  operation('update_metadata', 'Update Document Metadata', 'PATCH', metadata + '{metadataId}/', {
-    value,
+  catalog.operation({
+    name: 'add_metadata',
+    displayName: 'Add Document Metadata',
+    method: 'POST',
+    path: metadata,
+    fields: {
+      metadata_type_id: metadataType,
+      value,
+    },
   }),
-  operation('delete_metadata', 'Remove Document Metadata', 'DELETE', metadata + '{metadataId}/'),
-  ...resource({
+  catalog.operation({
+    name: 'update_metadata',
+    displayName: 'Update Document Metadata',
+    method: 'PATCH',
+    path: metadata + '{metadataId}/',
+    fields: {
+      value,
+    },
+  }),
+  catalog.operation({
+    name: 'delete_metadata',
+    displayName: 'Remove Document Metadata',
+    method: 'DELETE',
+    path: metadata + '{metadataId}/',
+  }),
+  ...catalog.resource({
     name: 'metadata_type',
     label: 'Metadata Type',
     key: 'metadataTypeId',
     path: 'metadata_types/',
     fields: {
       label,
-      name: text('Internal name'),
-      default: text('Default value', false),
-      lookup: text('Lookup expression', false),
+      name: catalog.text({ displayName: 'Internal name' }),
+      default: catalog.text({ displayName: 'Default value', required: false }),
+      lookup: catalog.text({ displayName: 'Lookup expression', required: false }),
     },
   }),
-  ...resource({
+  ...catalog.resource({
     name: 'document_type',
     label: 'Document Type',
     path: 'document_types/',
     key: 'documentTypeId',
     fields: { label },
   }),
-  list('type_documents', 'Documents of Type', type + 'documents/'),
-  list('type_metadata', 'Metadata Types for Document Type', type + 'metadata_types/'),
-  operation('assign_metadata_type', 'Assign Metadata Type', 'POST', type + 'metadata_types/', {
-    metadata_type_id: metadataType,
-    required: flag('Required'),
+  catalog.list({ name: 'type_documents', displayName: 'Documents of Type', path: type + 'documents/' }),
+  catalog.list({
+    name: 'type_metadata',
+    displayName: 'Metadata Types for Document Type',
+    path: type + 'metadata_types/',
   }),
-  operation(
-    'unassign_metadata_type',
-    'Unassign Metadata Type',
-    'DELETE',
-    type + 'metadata_types/{assignmentId}/'
-  ),
-  get('ocr_settings', 'OCR Settings', type + 'ocr/settings/'),
-  operation('configure_ocr', 'Configure Automatic OCR', 'PATCH', type + 'ocr/settings/', {
-    auto_ocr: flag('Run OCR automatically', true),
+  catalog.operation({
+    name: 'assign_metadata_type',
+    displayName: 'Assign Metadata Type',
+    method: 'POST',
+    path: type + 'metadata_types/',
+    fields: {
+      metadata_type_id: metadataType,
+      required: catalog.flag({ displayName: 'Required' }),
+    },
   }),
-  get('parsing_settings', 'Parsing Settings', type + 'parsing/settings/'),
-  operation(
-    'configure_parsing',
-    'Configure Automatic File Parsing',
-    'PATCH',
-    type + 'parsing/settings/',
-    { auto_parsing: flag('Parse files automatically', true) }
-  ),
-  list('document_indexes', 'Document Indexes', doc + 'indexes/'),
-  ...resource({
+  catalog.operation({
+    name: 'unassign_metadata_type',
+    displayName: 'Unassign Metadata Type',
+    method: 'DELETE',
+    path: type + 'metadata_types/{assignmentId}/',
+  }),
+  catalog.get({ name: 'ocr_settings', displayName: 'OCR Settings', path: type + 'ocr/settings/' }),
+  catalog.operation({
+    name: 'configure_ocr',
+    displayName: 'Configure Automatic OCR',
+    method: 'PATCH',
+    path: type + 'ocr/settings/',
+    fields: {
+      auto_ocr: catalog.flag({ displayName: 'Run OCR automatically', required: true }),
+    },
+  }),
+  catalog.get({
+    name: 'parsing_settings',
+    displayName: 'Parsing Settings',
+    path: type + 'parsing/settings/',
+  }),
+  catalog.operation({
+    name: 'configure_parsing',
+    displayName: 'Configure Automatic File Parsing',
+    method: 'PATCH',
+    path: type + 'parsing/settings/',
+    fields: { auto_parsing: catalog.flag({ displayName: 'Parse files automatically', required: true }) },
+  }),
+  catalog.list({ name: 'document_indexes', displayName: 'Document Indexes', path: doc + 'indexes/' }),
+  ...catalog.resource({
     name: 'index',
     label: 'Index',
     plural: 'Indexes',
@@ -108,31 +183,59 @@ export const organizationOperations = [
     key: 'indexId',
     readOnly: true,
   }),
-  list('index_nodes', 'Index Nodes', index),
-  list('index_children', 'Child Index Nodes', index + '{nodeId}/nodes/'),
-  list('index_documents', 'Indexed Documents', index + '{nodeId}/documents/'),
-  ...resource({
+  catalog.list({ name: 'index_nodes', displayName: 'Index Nodes', path: index }),
+  catalog.list({
+    name: 'index_children',
+    displayName: 'Child Index Nodes',
+    path: index + '{nodeId}/nodes/',
+  }),
+  catalog.list({
+    name: 'index_documents',
+    displayName: 'Indexed Documents',
+    path: index + '{nodeId}/documents/',
+  }),
+  ...catalog.resource({
     name: 'index_template',
     label: 'Index Template',
     path: 'index_templates/',
     key: 'indexTemplateId',
-    fields: { label, slug: text('Slug'), enabled: flag('Enabled') },
+    fields: {
+      label,
+      slug: catalog.text({ displayName: 'Slug' }),
+      enabled: catalog.flag({ displayName: 'Enabled' }),
+    },
   }),
-  list('document_smart_links', 'Document Smart Links', links),
-  list('linked_documents', 'Linked Documents', links + '{smartLinkId}/documents/'),
-  list('document_web_links', 'Document Web Links', doc + 'resolved_web_links/'),
-  ...resource({
+  catalog.list({ name: 'document_smart_links', displayName: 'Document Smart Links', path: links }),
+  catalog.list({
+    name: 'linked_documents',
+    displayName: 'Linked Documents',
+    path: links + '{smartLinkId}/documents/',
+  }),
+  catalog.list({
+    name: 'document_web_links',
+    displayName: 'Document Web Links',
+    path: doc + 'resolved_web_links/',
+  }),
+  ...catalog.resource({
     name: 'smart_link',
     label: 'Smart Link',
     path: 'smart_links/',
     key: 'smartLinkId',
-    fields: { label, dynamic_label: text('Dynamic label', false), enabled: flag('Enabled') },
+    fields: {
+      label,
+      dynamic_label: catalog.text({ displayName: 'Dynamic label', required: false }),
+      enabled: catalog.flag({ displayName: 'Enabled' }),
+    },
   }),
-  ...resource({
+  ...catalog.resource({
     name: 'web_link',
     label: 'Web Link',
     path: 'web_links/',
     key: 'webLinkId',
-    fields: { label, template: text('URL template'), enabled: flag('Enabled') },
+    fields: {
+      label,
+      template: catalog.text({ displayName: 'URL template' }),
+      enabled: catalog.flag({ displayName: 'Enabled' }),
+    },
   }),
 ];

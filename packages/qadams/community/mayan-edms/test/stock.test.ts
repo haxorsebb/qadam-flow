@@ -3,7 +3,7 @@ import { AppConnectionType, createMockActionContext } from '@aiqadam/qadams-fram
 import { expect, it } from 'vitest';
 import { mayanEdms } from '../src';
 import { mayanAuth } from '../src/lib/auth';
-import { id, record } from '../src/lib/common/props';
+import { mayanProps } from '../src/lib/common/props';
 
 it.runIf(process.env['MAYAN_TEST_CATALOG'] === '1')(
   'stock Mayan: document lifecycle, access, saved searches and organization',
@@ -12,10 +12,10 @@ it.runIf(process.env['MAYAN_TEST_CATALOG'] === '1')(
     const token = process.env['MAYAN_TOKEN'];
     const restricted = process.env['MAYAN_RESTRICTED_TOKEN'];
     if (!baseUrl || !token || !restricted) throw new Error('Provide the URL and both test connections.');
-    const document_type_id = id(process.env['MAYAN_TEST_DOCUMENT_TYPE_ID']);
-    const metadata_type_id = id(process.env['MAYAN_TEST_METADATA_TYPE_ID']);
-    const tag = id(process.env['MAYAN_TAG_ID']);
-    const cabinetId = id(process.env['MAYAN_CABINET_ID']);
+    const document_type_id = mayanProps.id(process.env['MAYAN_TEST_DOCUMENT_TYPE_ID']);
+    const metadata_type_id = mayanProps.id(process.env['MAYAN_TEST_METADATA_TYPE_ID']);
+    const tag = mayanProps.id(process.env['MAYAN_TAG_ID']);
+    const cabinetId = mayanProps.id(process.env['MAYAN_CABINET_ID']);
     const auth = { baseUrl, token };
     const validate = (key: string) =>
       mayanAuth.validate?.({ auth: { ...auth, token: key }, server: { apiUrl: '', publicUrl: '' } });
@@ -28,19 +28,19 @@ it.runIf(process.env['MAYAN_TEST_CATALOG'] === '1')(
         ...createMockActionContext({ propsValue }),
         auth: { type: AppConnectionType.CUSTOM_AUTH, props: { ...auth, token: key } },
       });
-      if (!record(result)) throw new Error('Unexpected result for ' + name);
+      if (!mayanProps.record(result)) throw new Error('Unexpected result for ' + name);
       return result;
     }
     const label = 'qadam' + randomUUID().replaceAll('-', '');
     const created = await run('create_document', { label, document_type_id });
-    const documentId = id(created['id']);
+    const documentId = mayanProps.id(created['id']);
     expect(await run('get_document', { documentId })).toMatchObject({ label });
     await expect(run('get_document', { documentId }, restricted)).rejects.toMatchObject({
       status: expect.toBeOneOf([403, 404]),
     });
-    const role_id = id(process.env['MAYAN_RESTRICTED_ROLE_ID']);
+    const role_id = mayanProps.id(process.env['MAYAN_RESTRICTED_ROLE_ID']);
     const rule = await run('create_acl', { documentId, role_id });
-    const acl = { documentId, aclId: id(rule['id']), permission: 'documents.document_view' };
+    const acl = { documentId, aclId: mayanProps.id(rule['id']), permission: 'documents.document_view' };
     await run('add_acl_permission', acl);
     expect(await run('get_document', { documentId }, restricted)).toMatchObject({ label });
     await run('remove_acl_permission', acl);
@@ -57,7 +57,7 @@ it.runIf(process.env['MAYAN_TEST_CATALOG'] === '1')(
     const revised = await run('update_document', { documentId, description: label });
     expect(revised['description']).toBe(label);
     const added = await run('add_metadata', { documentId, metadata_type_id, value: label });
-    const metadataId = id(added['id']);
+    const metadataId = mayanProps.id(added['id']);
     expect(await run('update_metadata', { documentId, metadataId, value: 'edited' })).toMatchObject({
       value: 'edited',
     });
@@ -73,14 +73,14 @@ it.runIf(process.env['MAYAN_TEST_CATALOG'] === '1')(
     expect(await run('get_comment', { documentId, commentId: comment['id'] })).toMatchObject({
       text: label,
     });
-    const sample = id(process.env['MAYAN_DOCUMENT_ID']);
+    const sample = mayanProps.id(process.env['MAYAN_DOCUMENT_ID']);
     const existing = await run('get_document', { documentId: sample });
     const query = existing['label'];
     const expected = { results: expect.arrayContaining([expect.objectContaining({ id: sample })]) };
     expect(await run('search_documents', { q: query })).toMatchObject(expected);
     expect(await run('advanced_search', { label: query })).toMatchObject(expected);
     const saved = await run('save_search_results', { label: query });
-    const resultSetId = id(saved['id']);
+    const resultSetId = mayanProps.id(saved['id']);
     expect(await run('list_saved_results', { resultSetId })).toMatchObject(expected);
     await run('delete_saved_search', { resultSetId, confirm: true });
     await run('remove_tag', { documentId, tag });
