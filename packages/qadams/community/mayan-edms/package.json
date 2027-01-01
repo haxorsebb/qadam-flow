@@ -1,0 +1,23 @@
+{
+    "name": "@aiqadam/qadam-mayan-edms",
+    "version": "0.0.1",
+    "description": "Manage documents, metadata and workflows on a Mayan EDMS server.",
+    "license": "MIT",
+    "main": "./dist/src/index.js",
+    "types": "./dist/src/index.d.ts",
+    "scripts": {
+        "build": "tsc -p tsconfig.lib.json && cp package.json dist/ && rm -rf dist/src/i18n && cp -r src/i18n dist/src/i18n",
+        "lint": "eslint 'src/**/*.ts' 'test/**/*.ts'",
+        "typecheck": "tsc -p tsconfig.test.json",
+        "test": "vitest run"
+    },
+    "devDependencies": {
+        "vitest": "4.1.11"
+    },
+    "dependencies": {
+        "@aiqadam/qadams-common": "workspace:*",
+        "@aiqadam/qadams-framework": "workspace:*",
+        "axios": "1.20.0",
+        "tslib": "2.6.2"
+    }
+}

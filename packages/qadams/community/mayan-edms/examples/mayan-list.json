@@ -1,0 +1,101 @@
+{
+  "name": "Mayan EDMS · List visible documents",
+  "description": "Set a unique HMAC secret and select the Mayan connection before publishing. Restrict access to authorized callers.",
+  "flows": [
+    {
+      "displayName": "Mayan EDMS · List visible documents",
+      "schemaVersion": "32",
+      "valid": false,
+      "localeSource": null,
+      "notes": [],
+      "trigger": {
+        "name": "trigger",
+        "displayName": "Receive signed request",
+        "type": "PIECE_TRIGGER",
+        "valid": false,
+        "logOutput": false,
+        "lastUpdatedDate": "2026-12-30T12:00:00.000Z",
+        "settings": {
+          "qadamName": "@aiqadam/qadam-webhook",
+          "qadamVersion": "0.1.38",
+          "propertySettings": {},
+          "input": {
+            "authType": "hmac",
+            "authFields": {
+              "hmacHeaderName": "x-signature",
+              "hmacSecret": "",
+              "hmacAlgorithm": "sha256",
+              "hmacEncoding": "hex",
+              "hmacSignaturePrefix": ""
+            }
+          },
+          "triggerName": "catch_webhook"
+        },
+        "nextAction": {
+          "name": "step_1",
+          "displayName": "List documents",
+          "logInput": false,
+          "logOutput": false,
+          "type": "PIECE",
+          "valid": false,
+          "lastUpdatedDate": "2026-12-30T12:00:00.000Z",
+          "settings": {
+            "qadamName": "@aiqadam/qadam-mayan-edms",
+            "qadamVersion": "0.0.1",
+            "propertySettings": {},
+            "input": {
+              "page": 1,
+              "pageSize": 5
+            },
+            "actionName": "list_documents",
+            "errorHandlingOptions": {
+              "retryOnFailure": {
+                "value": false
+              },
+              "continueOnFailure": {
+                "value": false
+              }
+            }
+          },
+          "nextAction": {
+            "name": "step_2",
+            "displayName": "Return results",
+            "logInput": false,
+            "logOutput": false,
+            "type": "PIECE",
+            "valid": true,
+            "lastUpdatedDate": "2026-12-30T12:00:00.000Z",
+            "settings": {
+              "qadamName": "@aiqadam/qadam-webhook",
+              "qadamVersion": "0.1.38",
+              "propertySettings": {},
+              "input": {
+                "responseType": "json",
+                "respond": "stop",
+                "fields": {
+                  "status": 200,
+                  "headers": {},
+                  "body": "{{step_1.output}}"
+                }
+              },
+              "actionName": "return_response",
+              "errorHandlingOptions": {
+                "retryOnFailure": {
+                  "value": false
+                },
+                "continueOnFailure": {
+                  "value": false
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "tags": [],
+  "qadams": [
+    "@aiqadam/qadam-webhook",
+    "@aiqadam/qadam-mayan-edms"
+  ]
+}

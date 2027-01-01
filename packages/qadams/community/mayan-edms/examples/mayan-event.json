@@ -1,0 +1,69 @@
+{
+  "name": "Mayan EDMS · Advance review when a tag is attached",
+  "description": "Choose the Mayan connection and document, an existing workflow instance on that document, and a valid transition. Any attached tag triggers this example.",
+  "flows": [
+    {
+      "displayName": "Mayan EDMS · Advance review when a tag is attached",
+      "schemaVersion": "32",
+      "valid": false,
+      "localeSource": null,
+      "notes": [],
+      "trigger": {
+        "name": "trigger",
+        "displayName": "A tag is attached",
+        "type": "PIECE_TRIGGER",
+        "valid": false,
+        "logOutput": false,
+        "lastUpdatedDate": "2026-12-30T12:00:00.000Z",
+        "settings": {
+          "qadamName": "@aiqadam/qadam-mayan-edms",
+          "qadamVersion": "0.0.1",
+          "propertySettings": {},
+          "input": {
+            "eventType": "tags.attach",
+            "allDocuments": false,
+            "documentId": 1
+          },
+          "triggerName": "mayan_event"
+        },
+        "nextAction": {
+          "name": "step_1",
+          "displayName": "Transition workflow",
+          "logInput": false,
+          "logOutput": false,
+          "type": "PIECE",
+          "valid": false,
+          "lastUpdatedDate": "2026-12-30T12:00:00.000Z",
+          "settings": {
+            "qadamName": "@aiqadam/qadam-mayan-edms",
+            "qadamVersion": "0.0.1",
+            "propertySettings": {
+              "documentId": {
+                "type": "DYNAMIC"
+              }
+            },
+            "input": {
+              "documentId": "{{trigger.output.document_id}}",
+              "workflowInstanceId": 1,
+              "transition_id": 1,
+              "comment": "A tag was attached."
+            },
+            "actionName": "transition_workflow",
+            "errorHandlingOptions": {
+              "retryOnFailure": {
+                "value": false
+              },
+              "continueOnFailure": {
+                "value": false
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "tags": [],
+  "qadams": [
+    "@aiqadam/qadam-mayan-edms"
+  ]
+}

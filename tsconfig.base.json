@@ -365,6 +365,9 @@
       "@aiqadam/qadam-mautic": [
         "packages/qadams/community/mautic/src/index.ts"
       ],
+      "@aiqadam/qadam-mayan-edms": [
+        "packages/qadams/community/mayan-edms/src/index.ts"
+      ],
       "@aiqadam/qadam-mcp": [
         "packages/qadams/community/mcp/src/index.ts"
       ],

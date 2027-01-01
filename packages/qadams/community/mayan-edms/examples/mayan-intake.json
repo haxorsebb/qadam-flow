@@ -1,0 +1,231 @@
+{
+  "name": "Mayan EDMS · Intake test",
+  "description": "Set a unique HMAC secret and select the Mayan connection before publishing. Restrict access to authorized callers.",
+  "flows": [
+    {
+      "displayName": "Mayan EDMS · Intake test",
+      "schemaVersion": "32",
+      "valid": false,
+      "localeSource": null,
+      "notes": [],
+      "trigger": {
+        "name": "trigger",
+        "displayName": "Receive signed request",
+        "type": "PIECE_TRIGGER",
+        "valid": false,
+        "logOutput": false,
+        "lastUpdatedDate": "2026-12-30T12:00:00.000Z",
+        "settings": {
+          "qadamName": "@aiqadam/qadam-webhook",
+          "qadamVersion": "0.1.38",
+          "propertySettings": {},
+          "input": {
+            "authType": "hmac",
+            "authFields": {
+              "hmacHeaderName": "x-signature",
+              "hmacSecret": "",
+              "hmacAlgorithm": "sha256",
+              "hmacEncoding": "hex",
+              "hmacSignaturePrefix": ""
+            }
+          },
+          "triggerName": "catch_webhook"
+        },
+        "nextAction": {
+          "name": "step_1",
+          "displayName": "Upload document",
+          "logInput": false,
+          "logOutput": false,
+          "type": "PIECE",
+          "valid": false,
+          "lastUpdatedDate": "2026-12-30T12:00:00.000Z",
+          "settings": {
+            "qadamName": "@aiqadam/qadam-mayan-edms",
+            "qadamVersion": "0.0.1",
+            "propertySettings": {},
+            "input": {
+              "sourceId": 1,
+              "documentTypeId": 1,
+              "file": "{{trigger.output.body.file}}",
+              "filename": "demo.pdf",
+              "label": "qadamlab158.pdf"
+            },
+            "actionName": "upload_document",
+            "errorHandlingOptions": {
+              "retryOnFailure": {
+                "value": false
+              },
+              "continueOnFailure": {
+                "value": false
+              }
+            }
+          },
+          "nextAction": {
+            "name": "step_2",
+            "displayName": "Wait for document",
+            "logInput": false,
+            "logOutput": false,
+            "type": "PIECE",
+            "valid": false,
+            "lastUpdatedDate": "2026-12-30T12:00:00.000Z",
+            "settings": {
+              "qadamName": "@aiqadam/qadam-mayan-edms",
+              "qadamVersion": "0.0.1",
+              "propertySettings": {},
+              "input": {
+                "receipt": "{{step_1.output.receipt}}",
+                "requireReady": true,
+                "timeoutSeconds": 24
+              },
+              "actionName": "wait_for_document",
+              "errorHandlingOptions": {
+                "retryOnFailure": {
+                  "value": false
+                },
+                "continueOnFailure": {
+                  "value": false
+                }
+              }
+            },
+            "nextAction": {
+              "name": "step_3",
+              "displayName": "Attach tag",
+              "logInput": false,
+              "logOutput": false,
+              "type": "PIECE",
+              "valid": false,
+              "lastUpdatedDate": "2026-12-30T12:00:00.000Z",
+              "settings": {
+                "qadamName": "@aiqadam/qadam-mayan-edms",
+                "qadamVersion": "0.0.1",
+                "propertySettings": {
+                  "documentId": {
+                    "type": "DYNAMIC"
+                  }
+                },
+                "input": {
+                  "documentId": "{{step_2.output.documentId}}",
+                  "tag": 1
+                },
+                "actionName": "attach_tag",
+                "errorHandlingOptions": {
+                  "retryOnFailure": {
+                    "value": false
+                  },
+                  "continueOnFailure": {
+                    "value": false
+                  }
+                }
+              },
+              "nextAction": {
+                "name": "step_4",
+                "displayName": "Search documents",
+                "logInput": false,
+                "logOutput": false,
+                "type": "PIECE",
+                "valid": false,
+                "lastUpdatedDate": "2026-12-30T12:00:00.000Z",
+                "settings": {
+                  "qadamName": "@aiqadam/qadam-mayan-edms",
+                  "qadamVersion": "0.0.1",
+                  "propertySettings": {},
+                  "input": {
+                    "q": "qadamlab158",
+                    "page": 1,
+                    "pageSize": 5
+                  },
+                  "actionName": "search_documents",
+                  "errorHandlingOptions": {
+                    "retryOnFailure": {
+                      "value": false
+                    },
+                    "continueOnFailure": {
+                      "value": false
+                    }
+                  }
+                },
+                "nextAction": {
+                  "name": "step_5",
+                  "displayName": "Download original file",
+                  "logInput": false,
+                  "logOutput": false,
+                  "type": "PIECE",
+                  "valid": false,
+                  "lastUpdatedDate": "2026-12-30T12:00:00.000Z",
+                  "settings": {
+                    "qadamName": "@aiqadam/qadam-mayan-edms",
+                    "qadamVersion": "0.0.1",
+                    "propertySettings": {
+                      "documentId": {
+                        "type": "DYNAMIC"
+                      },
+                      "fileId": {
+                        "type": "DYNAMIC"
+                      }
+                    },
+                    "input": {
+                      "documentId": "{{step_2.output.documentId}}",
+                      "fileId": "{{step_2.output.fileId}}"
+                    },
+                    "actionName": "download_document_file",
+                    "errorHandlingOptions": {
+                      "retryOnFailure": {
+                        "value": false
+                      },
+                      "continueOnFailure": {
+                        "value": false
+                      }
+                    }
+                  },
+                  "nextAction": {
+                    "name": "step_6",
+                    "displayName": "Return results",
+                    "logInput": false,
+                    "logOutput": false,
+                    "type": "PIECE",
+                    "valid": true,
+                    "lastUpdatedDate": "2026-12-30T12:00:00.000Z",
+                    "settings": {
+                      "qadamName": "@aiqadam/qadam-webhook",
+                      "qadamVersion": "0.1.38",
+                      "propertySettings": {},
+                      "input": {
+                        "responseType": "json",
+                        "respond": "stop",
+                        "fields": {
+                          "status": 200,
+                          "headers": {},
+                          "body": {
+                            "status": "{{step_2.output.status}}",
+                            "id": "{{step_2.output.documentId}}",
+                            "sha256": "{{step_5.output.sha256}}",
+                            "searchCount": "{{step_4.output.count}}",
+                            "size": "{{step_5.output.size}}"
+                          }
+                        }
+                      },
+                      "actionName": "return_response",
+                      "errorHandlingOptions": {
+                        "retryOnFailure": {
+                          "value": false
+                        },
+                        "continueOnFailure": {
+                          "value": false
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "tags": [],
+  "qadams": [
+    "@aiqadam/qadam-webhook",
+    "@aiqadam/qadam-mayan-edms"
+  ]
+}
