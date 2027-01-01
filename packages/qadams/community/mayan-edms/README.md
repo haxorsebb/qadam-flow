@@ -40,6 +40,17 @@ An interrupted write can succeed on the server even when Qadam receives no ID. R
 
 For a rendered PDF, **Export document version** queues a job without a download ID. Check **List Downloads**, then supply the intended ID to **Download export**. Never select the most recent download blindly on a shared account.
 
+### Optional parsing controls
+
+After you select an upload source, **Upload document** shows the parsing controls advertised by the source's `RESTAPI` interface. Each control is independent. A stock 4.12.2 source offers neither. Discovery requires source visibility (`sources_setup.sources_setup_view`). Ordinary uploads work even if you have no permission to inspect the source.
+
+- **Page content** takes an ordered array of page strings. Leave it empty for a normal upload. Include `""` for every blank page. For example, `["# Invoice", "", "Payment terms"]` describes a three-page PDF. Supply text for the final file after any page reordering. The action sends `page_content` with the pages and the SHA-256 of those exact file bytes, with archive expansion off. The server verifies the checksum and page map. It cannot verify the accuracy of the text.
+- **Skip automatic parsing** defaults to off. With it off, Mayan follows the document type setting and may replace any supplied text. **Turn it on explicitly to preserve supplied pages without a second parse.** It also works without supplied pages on sources that advertise it. It leaves version OCR and manual parsing unchanged.
+
+Grant **Import parsed page content at upload** (`document_parsing.content_import`) on the target document type only to trusted producers. The reference implementation accepts up to 300 pages, 250,000 Unicode characters per page and 2 MiB of staged JSON including server metadata. Individual servers can impose lower request limits.
+
+For saved flows, the inputs are `parsing.pageContent` and `parsing.skipAutoParsing`. The latter must be a boolean. The action rechecks any requested option using the current source and connection before sending the file. If it cannot verify support, it stops without posting. After acceptance, **Wait for document** checks file readiness. To verify imported text, use **List File Pages** and **Get Parsed Page Text** after parsing completes. If the contents do not match, inspect the existing document and its parsing errors before considering another upload.
+
 ### Events and workflows
 
 | Trigger | Required scope |

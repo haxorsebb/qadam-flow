@@ -56,6 +56,20 @@ MAYAN_TEST_CATALOG=1 MAYAN_TRIGGER_FIXTURES=1 MAYAN_TEST_FILE_TRANSFERS=1 \
 
 Check for skipped tests when verifying a release. The live suites exercise upload and file revision modes, checksums, page rendering, export, metadata, ACL grant and revocation, checkout, search, trash, restore and tag-driven workflow transitions. Other routes marked Live in the inventory include separate manual checks. Revalidate them when changing the supported Mayan version.
 
+## Verify optional parsing controls
+
+Use a separate disposable server whose source advertises both `page_content` and `skip_auto_parsing` under `interfaces[].name = RESTAPI` on `GET /api/v4/sources/{source_id}/actions/document_upload/`. This test creates one document. Stock Mayan 4.12.2 does not advertise these arguments.
+
+1. Use the same HTTPS and token settings as the direct tests. Set `MAYAN_TEST_SOURCE_ID` and `MAYAN_TEST_DOCUMENT_TYPE_ID` for a web form and a type with automatic parsing **on**. Grant source visibility (`sources_setup.sources_setup_view`), document creation, document viewing (`documents.document_view`), file and parsed content viewing, and **Import parsed page content at upload** on the type. The test also reads the type's parsing setting, which requires `document_parsing.document_type_setup`. This grants configuration rights. Use it only for the disposable test operator.
+2. Set `MAYAN_TEST_PDF` to a synthetic three-page PDF with an empty middle page. Its text must differ from the text the test supplies.
+3. Run the following in the package directory. The test checks the digest, page numbers and stored text including the blank page. It uses a unique first-page marker to distinguish imported content from a fresh parse.
+
+```sh
+MAYAN_TEST_PAGE_CONTENT=1 bun x vitest run test/files.test.ts -t 'preserves supplied text'
+```
+
+In the editor, select a stock source and then a supporting source. Only advertised controls should appear. Verify that **Skip automatic parsing** is off by default. Import a saved flow requesting both options into a test installation missing one of them. Confirm the action reports the unsupported option and source without any upload POST.
+
 ## Editor checks
 
 Import each example as a draft. Bind the connections and set fresh webhook secrets. In the intake flow confirm the source, type and tag selectors show permitted values. Check the receipt and dynamic document and file mappings in the editor. Run the list step with each restricted connection and confirm each sees only its own fixture. Test the event trigger on the first document and inspect its ID fields. Test uploads and transitions on fresh data before comparing the published runs. Testing a step can perform a real write.

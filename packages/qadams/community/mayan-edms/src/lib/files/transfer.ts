@@ -68,17 +68,25 @@ function prepare({
   file,
   override,
   fields,
+  pages,
 }: {
   file: ApFile;
   override?: string;
   fields: Record<string, string | boolean | number | undefined>;
+  pages?: string[];
 }) {
   const { body, name } = multipart({ file, override, field: 'file' });
+  const digest = sha256(file.data);
   body.set(
     'arguments',
-    JSON.stringify('document_id' in fields ? { ...fields, filename: name } : fields)
+    JSON.stringify({
+      ...fields,
+      filename: 'document_id' in fields ? name : undefined,
+      expand_mode: pages ? 'never' : undefined,
+      page_content: pages ? { pages, sha256: digest } : undefined,
+    })
   );
-  return { body, filename: name, sha256: sha256(file.data) };
+  return { body, filename: name, sha256: digest };
 }
 
 function multipart({

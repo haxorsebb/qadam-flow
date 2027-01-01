@@ -1,11 +1,18 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { httpClient } from '@aiqadam/qadams-common';
-import { Action, ApFile, AppConnectionType, createMockActionContext } from '@aiqadam/qadams-framework';
+import {
+  Action,
+  ApFile,
+  AppConnectionType,
+  createMockActionContext,
+  piecePropertiesUtils,
+} from '@aiqadam/qadams-framework';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fileLimit, mayanClient } from '../src/lib/common/client';
 import { mayanProps } from '../src/lib/common/props';
 import { fileActions } from '../src/lib/files';
+import { uploadDocument } from '../src/lib/files/upload-document';
 
 const baseUrl = 'https://archive.example.org/dms';
 const root = baseUrl + '/api/v4/';
@@ -40,6 +47,210 @@ afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   files.write.mockClear();
+});
+
+describe('Source-specific upload options', () => {
+  const auth = {
+    type: AppConnectionType.CUSTOM_AUTH as const,
+    props: { baseUrl, token: 'editor-token' },
+  };
+  const ctx = { ...createMockActionContext({ propsValue: {} }), searchValue: '' };
+  const options = uploadDocument.props.parsing;
+  const pageContent = ['# First\nGrüße', '', '末页'];
+  const parsing = { pageContent, skipAutoParsing: true };
+  const actionUrl = root + 'sources/7/actions/document_upload/';
+  function controls(fields: Awaited<ReturnType<typeof options.props>>) {
+    return Object.keys(fields).filter((key) => fields[key].type !== 'MARKDOWN');
+  }
+  function source(...names: string[]) {
+    return {
+      name: 'document_upload',
+      source_id: 7,
+      interfaces: [
+        { name: 'Task', arguments: [{ name: 'page_content' }, { name: 'skip_auto_parsing' }] },
+        { name: 'RESTAPI', arguments: names.map((name) => ({ name })) },
+      ],
+    };
+  }
+
+  it.each([
+    { names: [], keys: [] },
+    { names: ['page_content'], keys: ['pageContent'] },
+    { names: ['skip_auto_parsing'], keys: ['skipAutoParsing'] },
+    { names: ['page_content', 'skip_auto_parsing'], keys: ['pageContent', 'skipAutoParsing'] },
+  ])(
+    'shows only the RESTAPI arguments advertised for the selected source: $names',
+    async ({ names, keys }) => {
+      const send = vi
+        .spyOn(httpClient, 'sendRequest')
+        .mockResolvedValue({ status: 200, body: source(...names) });
+      expect(options.refreshers).toEqual(['sourceId']);
+      expect(controls(await options.props({ auth }, ctx))).toEqual([]);
+      expect(controls(await options.props({ sourceId: 7 }, ctx))).toEqual([]);
+      const fields = await options.props({ auth, sourceId: '7' }, ctx);
+      expect(controls(fields)).toEqual(keys);
+      if (keys.includes('skipAutoParsing')) {
+        expect(fields['skipAutoParsing']).toMatchObject({
+          type: 'CHECKBOX',
+          required: false,
+          defaultValue: false,
+        });
+      }
+      if (keys.includes('pageContent')) {
+        expect(fields['pageContent']).toMatchObject({ type: 'ARRAY', required: false });
+      }
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(send.mock.calls[0][0]).toMatchObject({
+        method: 'GET',
+        url: actionUrl,
+        headers: { Authorization: 'Token editor-token' },
+      });
+    }
+  );
+
+  it('lets an upload-only user submit the original request when discovery is denied', async () => {
+    const send = vi
+      .spyOn(httpClient, 'sendRequest')
+      .mockResolvedValueOnce({ status: 403, body: {} })
+      .mockResolvedValueOnce({ status: 201, body: { id: 42 } });
+    const fields = await options.props({ auth, sourceId: 7 }, ctx);
+    expect(controls(fields)).toEqual([]);
+    const defaults = Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, v.defaultValue]));
+    expect(defaults).toEqual({ pageContent: [], skipAutoParsing: false });
+    await run(
+      'upload_document',
+      { ...upload, parsing: defaults },
+      auth.props
+    );
+    expect(send.mock.calls.map(([r]) => r.method)).toEqual(['GET', 'POST']);
+    expect(JSON.parse(send.mock.calls[1][0].body.get('arguments'))).toEqual({
+      document_type_id: 4,
+      immediate_mode: true,
+    });
+  });
+
+  it.each([
+    { status: 403, body: {} },
+    { status: 200, body: source('page_content') },
+    { status: 200, body: source('skip_auto_parsing') },
+  ])('preserves requested options when reopening a draft after capability loss ($status)', async (reply) => {
+    const send = vi.spyOn(httpClient, 'sendRequest').mockResolvedValue(reply);
+    const fields = await options.props({ auth, sourceId: 7 }, ctx);
+    for (const field of Object.values(fields)) {
+      if (field.type === 'MARKDOWN') expect(field.description).toBe('');
+    }
+    // The builder keeps only keys present in the refreshed schema.
+    const saved = piecePropertiesUtils.buildSchema(fields, undefined, false).parse(parsing);
+    expect(saved).toEqual(parsing);
+    await expect(run('upload_document', { ...upload, parsing: saved })).rejects.toThrow(
+      /source 7.*No file was uploaded/
+    );
+    expect(send.mock.calls.map(([r]) => r.method)).toEqual(['GET', 'GET']);
+  });
+
+  it('avoids extra discovery when the engine resolves an imported step without a stored schema', async () => {
+    const send = vi.spyOn(httpClient, 'sendRequest').mockResolvedValue({ status: 201, body: { id: 42 } });
+    for (const value of [{}, { pageContent: [], skipAutoParsing: false }, parsing]) {
+      expect(await options.props({ auth, sourceId: 7, parsing: value }, ctx)).toEqual({});
+    }
+    expect(send).not.toHaveBeenCalled();
+    await run('upload_document', { ...upload, parsing: {} });
+    expect(send.mock.calls.map(([r]) => r.method)).toEqual(['POST']);
+  });
+
+  it.each([
+    {
+      names: ['page_content'],
+      input: { pageContent, skipAutoParsing: false },
+      pages: true,
+      skip: false,
+    },
+    { names: ['skip_auto_parsing'], input: { skipAutoParsing: true }, pages: false, skip: true },
+    { names: ['page_content', 'skip_auto_parsing'], input: parsing, pages: true, skip: true },
+  ])(
+    'binds only the requested arguments to the uploaded bytes: $names',
+    async ({ names, input, pages, skip }) => {
+      const send = vi
+        .spyOn(httpClient, 'sendRequest')
+        .mockResolvedValueOnce({ status: 200, body: source(...names) })
+        .mockResolvedValueOnce({ status: 201, body: { id: 42 } });
+      const result = await run('upload_document', { ...upload, parsing: input });
+      expect(result).toMatchObject({ receipt, sha256 });
+      expect(send.mock.calls.map(([r]) => [r.method, r.url])).toEqual([
+        ['GET', actionUrl],
+        ['POST', actionUrl + 'execute/'],
+      ]);
+      const body = send.mock.calls[1][0].body;
+      expect(Buffer.from(await body.get('file').arrayBuffer())).toEqual(bytes);
+      expect(JSON.parse(body.get('arguments'))).toEqual({
+        document_type_id: 4,
+        immediate_mode: true,
+        ...(pages ? { expand_mode: 'never', page_content: { pages: pageContent, sha256 } } : {}),
+        ...(skip ? { skip_auto_parsing: true } : {}),
+      });
+    }
+  );
+
+  it('checks a saved flow again under the runtime connection and refuses a partial match', async () => {
+    const send = vi
+      .spyOn(httpClient, 'sendRequest')
+      .mockResolvedValueOnce({ status: 200, body: source('page_content', 'skip_auto_parsing') })
+      .mockResolvedValueOnce({ status: 200, body: { ...source('page_content'), source_id: 8 } });
+    await options.props({ auth, sourceId: 7 }, ctx);
+    await expect(run('upload_document', { ...upload, sourceId: 8, parsing })).rejects.toThrow(
+      /source 8.*skip_auto_parsing/
+    );
+    expect(send.mock.calls[1][0]).toMatchObject({
+      url: root + 'sources/8/actions/document_upload/',
+      headers: { Authorization: 'Token test-token' },
+    });
+    expect(send.mock.calls.map(([r]) => r.method)).toEqual(['GET', 'GET']);
+  });
+
+  it.each([
+    { status: 200, body: source() },
+    { status: 200, body: { ...source('page_content'), source_id: 99 } },
+    { status: 200, body: { ...source('page_content'), name: undefined } },
+    { status: 200, body: { ...source(), interfaces: [null, { name: 'RESTAPI', arguments: 'page_content' }] } },
+    { status: 403, body: { message: 'do not echo this' } },
+    { status: 404, body: {} },
+  ])(
+    'refuses requested page content before posting on absent or unverifiable support ($status)',
+    async (response) => {
+      const send = vi.spyOn(httpClient, 'sendRequest').mockResolvedValue(response);
+      await expect(run('upload_document', { ...upload, parsing: { pageContent } })).rejects.toThrow(
+        /source 7.*page_content.*No file was uploaded/
+      );
+      expect(send.mock.calls.map(([r]) => r.method)).toEqual(['GET']);
+    }
+  );
+
+  it('never retries a rejected upload without the requested options', async () => {
+    const send = vi
+      .spyOn(httpClient, 'sendRequest')
+      .mockResolvedValueOnce({ status: 200, body: source('page_content', 'skip_auto_parsing') })
+      .mockResolvedValueOnce({ status: 403, body: {} });
+    await expect(run('upload_document', { ...upload, parsing })).rejects.toThrow(/403/);
+    expect(send.mock.calls.map(([r]) => r.method)).toEqual(['GET', 'POST']);
+  });
+
+  it('rejects invalid parsing inputs before making any request', async () => {
+    const send = vi.spyOn(httpClient, 'sendRequest');
+    for (const invalid of [
+      { skipAutoParsing: 'false' },
+      { page_content: ['wrong field'] },
+      { pageContent: 'one' },
+      { pageContent: ['one', null] },
+      { pageContent: ['\u0000'] },
+      { pageContent: ['\uD800'] },
+      { pageContent: new Array(301).fill('') },
+      { pageContent: ['x'.repeat(250001)] },
+      { pageContent: new Array(4).fill('文'.repeat(200000)) },
+    ]) {
+      await expect(run('upload_document', { ...upload, parsing: invalid })).rejects.toThrow();
+    }
+    expect(send).not.toHaveBeenCalled();
+  });
 });
 
 describe('Mayan source uploads', () => {
@@ -346,21 +557,87 @@ describe('Mayan signatures and workflow diagrams', () => {
   });
 });
 
+function liveInput() {
+  const required = (key: string) => {
+    const value = process.env[key];
+    if (!value) throw new Error('Set ' + key + ' for the live transfer test.');
+    return value;
+  };
+  const pdf = readFileSync(required('MAYAN_TEST_PDF'));
+  expect(pdf.toString('ascii', 0, 4)).toBe('%PDF');
+  return {
+    credentials: { baseUrl: required('MAYAN_URL'), token: required('MAYAN_TOKEN') },
+    sourceId: mayanProps.id(required('MAYAN_TEST_SOURCE_ID')),
+    documentTypeId: mayanProps.id(required('MAYAN_TEST_DOCUMENT_TYPE_ID')),
+    pdf,
+  };
+}
+
+it.runIf(process.env['MAYAN_TEST_PAGE_CONTENT'] === '1')(
+  'preserves supplied text and a blank second page when automatic parsing is explicitly skipped',
+  async () => {
+    const { credentials, sourceId, documentTypeId, pdf } = liveInput();
+    const settings = await mayanClient.request({
+      auth: credentials,
+      path: `document_types/${documentTypeId}/parsing/settings/`,
+    });
+    expect(settings).toMatchObject({ auto_parsing: true });
+    const label = 'qadam-' + randomUUID();
+    const pageContent = ['# ' + label, '', 'Last page · Grüße'];
+    const submission = await run(
+      'upload_document',
+      {
+        sourceId,
+        documentTypeId,
+        file: new ApFile(label + '.pdf', pdf),
+        parsing: { pageContent, skipAutoParsing: true },
+      },
+      credentials
+    );
+    if (!mayanProps.record(submission)) throw new Error('Missing receipt.');
+    expect(submission['sha256']).toBe(createHash('sha256').update(pdf).digest('hex'));
+    const result = await run(
+      'wait_for_document',
+      {
+        receipt: submission['receipt'],
+        timeoutSeconds: 60,
+        requireReady: true,
+      },
+      credentials
+    );
+    if (!mayanProps.record(result)) throw new Error('Missing upload result.');
+    const path = `documents/${mayanProps.id(submission['documentId'])}/files/${mayanProps.id(result['fileId'])}/pages/`;
+    const rows = await mayanClient.request<{
+      results: { id: number; page_number: number }[];
+      count: number;
+    }>({
+      auth: credentials,
+      path,
+    });
+    expect(rows.count).toBe(3);
+    expect(rows.results.map((page) => page.page_number)).toEqual([1, 2, 3]);
+    for (const page of rows.results) {
+      await vi.waitFor(
+        async () => {
+          const content = await mayanClient.request({
+            auth: credentials,
+            path: `${path}${mayanProps.id(page.id)}/content/`,
+          });
+          expect(content).toEqual({ content: pageContent[page.page_number - 1] });
+        },
+        { timeout: 30000, interval: 1000 }
+      );
+    }
+  },
+  240000
+);
+
 // Opt in only on a disposable instance. This creates a document, three
 // further files and a PDF export. It never deletes records or downloads.
 it.runIf(process.env['MAYAN_TEST_FILE_TRANSFERS'] === '1')(
   'round-trips an original PDF, both image resources, an export and all file revision modes on stock Mayan',
   async () => {
-    const required = (key: string) => {
-      const value = process.env[key];
-      if (!value) throw new Error('Set ' + key + ' for the live transfer test.');
-      return value;
-    };
-    const credentials = { baseUrl: required('MAYAN_URL'), token: required('MAYAN_TOKEN') };
-    const sourceId = mayanProps.id(required('MAYAN_TEST_SOURCE_ID'));
-    const documentTypeId = mayanProps.id(required('MAYAN_TEST_DOCUMENT_TYPE_ID'));
-    const pdf = readFileSync(required('MAYAN_TEST_PDF'));
-    expect(pdf.toString('ascii', 0, 4)).toBe('%PDF');
+    const { credentials, sourceId, documentTypeId, pdf } = liveInput();
     const label = 'qadam-' + randomUUID();
     const file = new ApFile(label + '.pdf', pdf);
     const execute = async (name: string, input: Record<string, unknown>) => {

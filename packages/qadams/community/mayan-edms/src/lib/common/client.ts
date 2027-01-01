@@ -14,6 +14,7 @@ export class MayanError extends Error {
 
 const invalidJson = Symbol('invalid JSON');
 export const fileLimit = 64 * 1024 * 1024;
+export const pageContentLimit = 2 * 1024 * 1024;
 
 export const mayanClient = { request, send, apiRoot };
 
@@ -65,12 +66,13 @@ async function send<T>({ auth, path, options = {} }: RequestParameters) {
   );
   const timeout = Math.min(120000, Math.max(1, options.timeout ?? 30000));
   const deadline = Date.now() + timeout;
+  const multipart = options.body instanceof FormData;
   // The SDK normally logs failed response bodies. Treat HTTP statuses as data so
   // a server echo of credentials or document text never enters that error path.
   const transport = axios.create({
     maxRedirects: 0,
     maxContentLength: options.binary ? fileLimit : 8 * 1024 * 1024,
-    maxBodyLength: fileLimit + 1024 * 1024,
+    maxBodyLength: fileLimit + 1024 * 1024 + (multipart ? pageContentLimit : 0),
     validateStatus: () => true,
     // Apply this before the SDK receives the response, also for nested
     // workflow, source and mailing-profile configuration.
@@ -92,7 +94,6 @@ async function send<T>({ auth, path, options = {} }: RequestParameters) {
     ],
     signal: AbortSignal.timeout(timeout),
   });
-  const multipart = options.body instanceof FormData;
   for (let attempt = 0; ; attempt++) {
     const { data, error } = await tryCatch(() =>
       httpClient.sendRequest<T>(
