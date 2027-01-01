@@ -5,6 +5,7 @@ import {
     FlowOperationType,
     FlowStatus,
     FlowTriggerType,
+    FlowVersion,
     FlowVersionState,
     PackageType,
     PopulatedFlow,
@@ -65,7 +66,7 @@ describe('Flow API', () => {
             expect(responseBody?.templateId).toBeNull()
             expect(responseBody?.createdBy).toBeNull()
 
-            expect(Object.keys(responseBody?.version)).toHaveLength(15)
+            expectVersionWithoutErrorHandler(responseBody.version)
             expect(responseBody?.version?.id).toHaveLength(21)
             expect(responseBody?.version?.created).toBeDefined()
             expect(responseBody?.version?.updated).toBeDefined()
@@ -152,7 +153,7 @@ describe('Flow API', () => {
                 expect(responseBody.folderId).toBeNull()
                 expect(responseBody.publishedVersionId).toBe(mockFlowVersion.id)
                 expect(responseBody.metadata).toBeNull()
-                expect(Object.keys(responseBody.version)).toHaveLength(15)
+                expectVersionWithoutErrorHandler(responseBody.version)
                 expect(responseBody.version.id).toBe(mockFlowVersion.id)
             }
         })
@@ -190,7 +191,7 @@ describe('Flow API', () => {
             expect(responseBody?.publishedVersionId).toBe(mockFlowVersion.id)
             expect(responseBody?.metadata).toBeNull()
             expect(responseBody?.templateId).toBeNull()
-            expect(Object.keys(responseBody?.version)).toHaveLength(15)
+            expectVersionWithoutErrorHandler(responseBody.version)
             expect(responseBody?.version?.id).toBe(mockFlowVersion.id)
         })
     })
@@ -267,7 +268,7 @@ describe('Flow API', () => {
                 expect(responseBody.status).toBe('ENABLED')
                 expect(responseBody.publishedVersionId).toBe(mockFlowVersion.id)
                 expect(responseBody.metadata).toBeNull()
-                expect(Object.keys(responseBody.version)).toHaveLength(15)
+                expectVersionWithoutErrorHandler(responseBody.version)
                 expect(responseBody.version.id).toBe(mockFlowVersion.id)
                 expect(responseBody.version.state).toBe('LOCKED')
                 expect(responseBody.templateId).toBeNull()
@@ -654,3 +655,8 @@ describe('Flow API', () => {
         })
     })
 })
+
+function expectVersionWithoutErrorHandler(version: FlowVersion): void {
+    expect(Object.keys(version).sort()).toEqual(Object.keys(FlowVersion.shape).sort())
+    expect(version.errorHandlerExternalId).toBeNull()
+}
