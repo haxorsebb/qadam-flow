@@ -121,7 +121,7 @@ const MOCK_CALLABLE_FLOW = {
   status: 'ENABLED',
   version: {
     displayName: 'Child',
-    trigger: { type: 'PIECE_TRIGGER', settings: { qadamName: '@aiqadam/qadam-subflows', input: { exampleData: {} } } },
+    trigger: { type: 'PIECE_TRIGGER', settings: { qadamName: '@aiqadam/qadam-subflows', triggerName: 'callableFlow', input: { exampleData: {} } } },
   },
 }
 
