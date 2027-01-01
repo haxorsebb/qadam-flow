@@ -48,6 +48,9 @@ vi.mock('../../../../../src/app/core/db/repo-factory', () => ({
     repoFactory: () => () => ({
         createQueryBuilder: () => queryBuilder(),
         update: mockRepoUpdate,
+        manager: {
+            getRepository: (): { update: typeof mockRepoUpdate } => ({ update: mockRepoUpdate }),
+        },
     }),
 }))
 
@@ -164,7 +167,7 @@ describe('flowRunService().retry — refuses to replay a redacted trigger payloa
             mockFileGetDataOrUndefined.mockResolvedValue({
                 data: Buffer.from(JSON.stringify({ executionState: { steps: run.steps } })),
             })
-            mockGetOneOrThrow.mockResolvedValue(flowVersion({ logOutput: false }))
+            mockGetOneOrThrow.mockResolvedValue(flowVersion({ logOutput: true }))
 
             await expect(flowRunService(log).retry({
                 flowRunId: 'run-1',
@@ -175,6 +178,7 @@ describe('flowRunService().retry — refuses to replay a redacted trigger payloa
             )
 
             expect(mockRepoUpdate).not.toHaveBeenCalled()
+            expect(mockJobQueueAdd).not.toHaveBeenCalled()
         })
 
         it('refuses when the version the run ran on has trigger logOutput off, even if the output looks present', async () => {
@@ -194,12 +198,13 @@ describe('flowRunService().retry — refuses to replay a redacted trigger payloa
             )
 
             expect(mockRepoUpdate).not.toHaveBeenCalled()
+            expect(mockJobQueueAdd).not.toHaveBeenCalled()
         })
 
         it('still retries a normal run whose trigger output was logged', async () => {
             runRowHolder.current = flowRun({ status: FlowRunStatus.FAILED, triggerOutput: { real: 'payload' } })
             mockFileGetDataOrUndefined.mockResolvedValue({
-                data: Buffer.from(JSON.stringify({ executionState: { steps: {} } })),
+                data: Buffer.from(JSON.stringify({ executionState: { steps: runRowHolder.current.steps } })),
             })
             mockGetOneOrThrow.mockResolvedValue(flowVersion({ logOutput: true }))
 
@@ -210,14 +215,18 @@ describe('flowRunService().retry — refuses to replay a redacted trigger payloa
             })
 
             expect(result.id).toBe('run-1')
-            expect(mockRepoUpdate).toHaveBeenCalled()
-            expect(mockJobQueueAdd).toHaveBeenCalled()
+            expect(mockRepoUpdate).toHaveBeenCalledTimes(1)
+            expect(mockRepoUpdate).toHaveBeenCalledWith(
+                { id: 'run-1', projectId: 'project-1' },
+                expect.objectContaining({ status: FlowRunStatus.QUEUED, retryGeneration: expect.any(Function) }),
+            )
+            expect(mockJobQueueAdd).toHaveBeenCalledTimes(1)
         })
     })
 
     describe('ON_LATEST_VERSION', () => {
-        it('refuses using the version the run ran on, not the latest version being retried to', async () => {
-            const run = flowRun({ status: FlowRunStatus.SUCCEEDED, triggerOutput: REDACTED })
+        it('refuses a retry when only the original version has trigger logging disabled', async () => {
+            const run = flowRun({ status: FlowRunStatus.SUCCEEDED, triggerOutput: { real: 'payload' } })
             runRowHolder.current = run
             mockFileGetDataOrUndefined.mockResolvedValue({
                 data: Buffer.from(JSON.stringify({ executionState: { steps: run.steps } })),
@@ -233,6 +242,7 @@ describe('flowRunService().retry — refuses to replay a redacted trigger payloa
                 err instanceof QadamFlowError && err.error.code === ErrorCode.VALIDATION,
             )
 
+            expect(mockGetOneOrThrow).toHaveBeenCalledWith(run.flowVersionId)
             expect(mockRepoUpdate).not.toHaveBeenCalled()
             expect(mockJobQueueAdd).not.toHaveBeenCalled()
         })
